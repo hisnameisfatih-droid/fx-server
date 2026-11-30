@@ -881,8 +881,9 @@ pruefe(_ECHT_WHATSAPP("⚠️ LR", art="muster") and _ECHT_WHATSAPP("📰 News",
        and len(_gesendet) == 3, "WhatsApp-Filter: London-Retest, Nachrichten, Systemfehler gehen raus")
 _msgs = []
 _alt_live = list(amd_mod.LIVE)
-amd_mod.LIVE[:] = [p for p in _alt_live if p["id"] in ("lr_london", "amd_london")]
-_t_amd = "⚠️ Achtung (" + next(p["name"] for p in amd_mod.LIVE if p["id"] == "amd_london") + ") x"
+amd_mod.LIVE[:] = [p for p in _alt_live if p["id"] in ("lr_london", "amd_london", "amd_ny")]
+_t_amd = "⚠️ Achtung (" + next(p["name"] for p in amd_mod.LIVE if p["id"] == "amd_ny") + ") x"
+_t_asien = "⚠️ Achtung (" + next(p["name"] for p in amd_mod.LIVE if p["id"] == "amd_london") + ") x"
 _t_lr = "⚠️ Achtung (London-Retest) x"
 import types as _types  # noqa: E402
 _rest = amd_mod._pruefen
@@ -890,12 +891,12 @@ def _fake(con, jetzt=None, senden=None, treiber_stufe=None, kerzen_5=None):
     return [_t_amd, _t_lr]
 # Filterlogik steckt am Ende von _pruefen – direkt nachbilden über den echten Code-Pfad:
 from fxserver.amd import IMMER_MELDEN  # noqa: E402
-for _t in [_t_amd, _t_lr]:
+for _t in [_t_amd, _t_asien, _t_lr]:
     _vid = next((p["id"] for p in amd_mod.LIVE if f"({p['name']})" in _t), None)
-    _lr = _vid is not None and amd_mod._ist_lr(next(p for p in amd_mod.LIVE if p["id"] == _vid))
+    _lr = _vid is not None and (amd_mod._ist_lr(next(p for p in amd_mod.LIVE if p["id"] == _vid)) or _vid in amd_mod.WHATSAPP_MUSTER)
     if not (common.NUR_WICHTIGES and not _lr):
         _msgs.append(_t)
-pruefe(_msgs == [_t_lr], f"WhatsApp-Filter: von den Mustern nur London-Retest ({_msgs})")
+pruefe(_msgs == [_t_asien, _t_lr], f"WhatsApp-Filter: von den Mustern nur Asien → London und London-Retest ({_msgs})")
 amd_mod.LIVE[:] = _alt_live
 common.telegram, common.TELEGRAM_BOT_TOKEN = _orig_tg, _orig_tok
 common.NUR_WICHTIGES = False

@@ -39,6 +39,8 @@ ALLE_MELDEN = __import__("os").getenv("MUSTER_ALLE_MELDEN", "0") == "1"
 # Fatihs Wunsch: erst Asien → London (29.10.2026), seit 01.11.2026 alle live verfolgten AMD- und 3-6-9-Muster.
 # Anpassbar über MUSTER_IMMER=amd_london,amd_ny ("keine" = nur Varianten mit ✅).
 _IMMER_ENV = __import__("os").getenv("MUSTER_IMMER", "alle").strip()
+# Muster, die trotz "nur Wichtiges" per WhatsApp kommen (neben London-Retest). Fatih, 30.11.2026: Asien → London.
+WHATSAPP_MUSTER = {x.strip() for x in __import__("os").getenv("WHATSAPP_MUSTER", "amd_london").split(",") if x.strip()}
 IMMER_MELDEN = ({p["id"] for p in LIVE} if _IMMER_ENV == "alle" else set() if _IMMER_ENV == "keine"
                 else {v.strip() for v in _IMMER_ENV.split(",") if v.strip()})
 GRUND_TEXT = {"tp": "✅ TP", "sl": "❌ SL", "zeit": "⏹ Tagesende"}
@@ -421,9 +423,9 @@ def _pruefen(con, jetzt: datetime | None = None, senden=None, treiber_stufe: int
             ok, _ = bewaehrt(vid) if vid else (False, None)
             immer = vid in IMMER_MELDEN   # Vorwarnung, Entry, Entwarnung und Ergebnis
             from .common import NUR_WICHTIGES
-            lr_var = vid is not None and _ist_lr(next(p for p in LIVE if p["id"] == vid))
+            lr_var = vid is not None and (_ist_lr(next(p for p in LIVE if p["id"] == vid)) or vid in WHATSAPP_MUSTER)
             if NUR_WICHTIGES and not lr_var:
-                log.info("Nur Dashboard (WhatsApp nur für London-Retest): %s", t.splitlines()[0])
+                log.info("Nur Dashboard (WhatsApp nur für London-Retest und %s): %s", ", ".join(WHATSAPP_MUSTER), t.splitlines()[0])
             elif ok or ALLE_MELDEN or immer:
                 senden(t)
             else:
