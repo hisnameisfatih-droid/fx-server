@@ -96,6 +96,14 @@ NEWS_TOOL = {
             "wirkung": {"type": "string", "enum": ["GBP+", "GBP-", "JPY+", "JPY-", "USD+", "USD-", "neutral"],
                         "description": "Hauptwirkung: z. B. GBP+ = stützt das Pfund, JPY- = belastet den Yen."},
             "einordnung": {"type": "string", "description": "1 kurzer deutscher Satz Einordnung."},
+            "sprecher": {"type": "string", "description": (
+                "Nur wenn die Meldung eine Aussage einer Person mit Einfluss auf Währungen wiedergibt: Regierungschef, "
+                "Finanzminister, Notenbankchef oder -ratsmitglied, Währungsdiplomat (z. B. Mimura). Format 'Name (Rolle)', "
+                "deutsch, kurz: 'Ueda (BoJ-Chef)', 'Takaichi (Premierministerin Japan)', 'Bailey (BoE-Chef)', "
+                "'Reeves (Schatzkanzlerin UK)', 'Warsh (Fed-Chef)', 'Katayama (Finanzministerin Japan)'. Sonst leer lassen.")},
+            "aussage": {"type": "string", "description": (
+                "Nur mit sprecher: die Kernaussage in höchstens 12 Wörtern, deutsch, sachlich, z. B. "
+                "'Zinsen sollen weiter steigen, Bedingungen noch locker'.")},
         }, "required": ["id", "relevanz", "waehrungen", "wirkung", "einordnung"]}}},
         "required": ["meldungen"],
     },

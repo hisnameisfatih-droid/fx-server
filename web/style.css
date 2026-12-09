@@ -317,3 +317,12 @@ td.wrap { white-space: normal; }
 }
 
 .wa-fehler { color: #ff6b6b; font-size: .8rem; margin-top: 4px; max-width: 520px; white-space: normal; }
+
+.aussagen { list-style: none; margin: 0; padding: 0; }
+.aussagen li { padding: 10px 0; border-top: 1px solid var(--linie, #2a3142); }
+.aussagen li:first-child { border-top: 0; }
+.aussagen .a-kopf { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 3px; }
+.aussagen .a-zeit { color: var(--grau, #8b93a7); font-size: .85rem; }
+.aussagen .a-kopf .tag { margin-left: auto; }
+.aussagen a { color: inherit; text-decoration: none; }
+.aussagen a:hover { text-decoration: underline; }

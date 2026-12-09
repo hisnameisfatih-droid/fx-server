@@ -12,7 +12,7 @@ import feedparser
 from ..common import get_logger, http_get
 
 log = get_logger("news")
-OPTIONAL = {"investingLive", "Japan"}
+OPTIONAL = {"investingLive", "Japan", "Politik"}
 
 QUELLEN = [
     # (Name, URL, nur_mit_schlagwort)
@@ -29,6 +29,9 @@ QUELLEN = [
     # Japanische Amtsträger (BoJ, Finanzministerium) – fängt z. B. Ueda vor dem Parlament oder Interventionswarnungen
     ("Japan", "https://news.google.com/rss/search?q=(Ueda+OR+Katayama+OR+Mimura+OR+Takaichi+OR+%22Bank+of+Japan%22"
               "+OR+%22yen+intervention%22+OR+%22Japan+finance+minister%22)+when:1d&hl=en-GB&gl=GB&ceid=GB:en", True),
+    # Britische und US-Amtsträger (BoE, Schatzkanzlerin, Premier, Fed-Chef)
+    ("Politik", "https://news.google.com/rss/search?q=(Bailey+OR+Reeves+OR+Starmer+OR+Warsh+OR+%22Bank+of+England%22"
+                "+OR+%22Fed+chair%22)+(pound+OR+sterling+OR+rates+OR+inflation)+when:1d&hl=en-GB&gl=GB&ceid=GB:en", True),
 ]
 
 SCHLAGWOERTER = [
@@ -38,7 +41,7 @@ SCHLAGWOERTER = [
     # Personen, deren Aussagen den Kurs bewegen (BoJ, Finanzministerium Japan, BoE/MPC, Schatzkanzlerin)
     "katayama", "mimura", "takaichi", "himino", "uchida", "finance minister", "mof ", "verbal intervention",
     "rate hike", "rate cut", "huw pill", "megan greene", "lombardelli", "catherine mann", "dhingra", "breeden",
-    "alan taylor", "chancellor",
+    "alan taylor", "chancellor", "warsh", "starmer",
 ]
 # BoJ veröffentlicht viele reine Statistiken – nur geldpolitisch Relevantes behalten
 BOJ_RELEVANT = ["statement", "summary of opinions", "speech", "outlook", "minutes", "monetary policy",
@@ -74,12 +77,12 @@ def lade_feed(name: str, url: str, filtern: bool) -> list[dict]:
     for e in feed.entries[:60]:
         titel = _text(e.get("title", ""))
         quelle = name
-        if name in ("Reuters", "Japan"):  # Google News hängt " - Quelle" an
+        if name in ("Reuters", "Japan", "Politik"):  # Google News hängt " - Quelle" an
             titel = re.sub(r"\s+-\s+[^-]{2,40}$", "", titel)
         zus = _text(e.get("summary", ""))[:400]
         if not titel:
             continue
-        if (filtern or name == "Bank of Japan") and not relevant(titel, zus if name not in ("Reuters", "Japan") else "", name):
+        if (filtern or name == "Bank of Japan") and not relevant(titel, zus if name not in ("Reuters", "Japan", "Politik") else "", name):
             continue
         ts = _zeit(e)
         if ts is None:

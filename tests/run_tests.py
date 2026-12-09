@@ -870,6 +870,25 @@ pruefe(na.pruefen(_c, None, senden=lambda t: _ges.append(t) or True) == 0 and le
 pruefe(news_src.relevant("Japan's Katayama warns on yen", "", "Japan") and not news_src.relevant("Company profits in October", "", "X"),
        "News-Quellen: neue Schlagwörter greifen, keine Fehltreffer durch Teilwörter")
 
+# ---------- Aussagen wichtiger Personen ----------
+_c = common.db(); _c.execute("DELETE FROM news"); _c.commit()
+_j = datetime.now(_tz.utc)
+def _a(i, minuten, wer, aussage, rel=7, wirkung="JPY+", titel=None):
+    _c.execute("INSERT INTO news(id, ts, source, title, url, classified, relevance, effect, speaker, statement) "
+               "VALUES(?,?,?,?,?,?,?,?,?,?)", (i, (_j - timedelta(minutes=minuten)).isoformat(), "investingLive",
+               titel or aussage, "", 1, rel, wirkung, wer, aussage))
+_a("u1", 30, "Ueda (BoJ-Chef)", "Zinsen sollen weiter steigen, Bedingungen noch locker")
+_a("u2", 25, "Ueda (BoJ-Chef)", "Zinsen sollen weiter steigen, Finanzbedingungen noch locker")     # dieselbe Aussage
+_a("t1", 60 * 20, "Takaichi (Premierministerin Japan)", "Yen-Schwäche nur einer von vielen Inflationsfaktoren", wirkung="JPY-")
+_a("b1", 10, "Bailey (BoE-Chef)", "Inflation bleibt hartnäckig", rel=3, wirkung="GBP+")               # zu unwichtig
+_a("x1", 60 * 50, "Reeves (Schatzkanzlerin UK)", "Haushalt ohne neue Steuern", wirkung="GBP+")         # älter als 48 h
+_c.execute("INSERT INTO news(id, ts, source, title, url, classified, relevance) VALUES('n1', ?, 'FXStreet', 'GBP/JPY forecast', '', 1, 8)",
+           (_j.isoformat(),)); _c.commit()
+_al = export.aussagen_liste(_c)
+pruefe([x["speaker"].split(" ")[0] for x in _al] == ["Ueda", "Takaichi"] and _al[0]["statement"].endswith("Finanzbedingungen noch locker"),
+       f"Aussagen: je Person/Aussage einmal, nur wichtige, nur 48 h, neueste zuerst ({[(x['speaker'], x['statement']) for x in _al]})")
+pruefe("speaker" in [r[1] for r in _c.execute("PRAGMA table_info(news)")], "Aussagen: Spalten speaker/statement angelegt")
+
 # ---------- WhatsApp nur Wichtiges ----------
 common.NUR_WICHTIGES = True
 _gesendet = []

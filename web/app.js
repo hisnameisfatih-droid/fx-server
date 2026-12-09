@@ -557,9 +557,22 @@ function renderLage() {
       <a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)}</a>${n.note ? `<div class="e">${esc(n.note)}</div>` : ""}</li>`;
   }).join("") : `<li class="leer">Keine passenden Meldungen in den letzten 24 Stunden.</li>`;
 }
+/* ---------------- Aussagen wichtiger Personen ---------------- */
+const AUSSAGE_RICHTUNG = { "GBP+": ["▲", "plus", "GBP/JPY ↑"], "GBP-": ["▼", "minus", "GBP/JPY ↓"], "JPY+": ["▼", "minus", "GBP/JPY ↓"],
+  "JPY-": ["▲", "plus", "GBP/JPY ↑"], "USD+": ["–", "neutral", "USD-Thema"], "USD-": ["–", "neutral", "USD-Thema"], "neutral": ["–", "neutral", "unklar"] };
+function renderAussagen() {
+  const liste = S.dash?.aussagen || [];
+  $("aussagen").innerHTML = liste.length ? liste.map((a) => {
+    const [pf, kl, txt] = AUSSAGE_RICHTUNG[a.effect] || AUSSAGE_RICHTUNG.neutral;
+    const d = new Date(a.ts), heute = d.toDateString() === new Date().toDateString();
+    const zeit = heute ? uhr(d) : d.toLocaleDateString("de-DE", { weekday: "short" }) + " " + uhr(d);
+    return `<li><div class="a-kopf"><b>${esc(a.speaker)}</b><span class="a-zeit">${zeit}</span><span class="tag ${kl}">${pf} ${txt}</span></div>
+      <a href="${esc(a.url)}" target="_blank" rel="noopener noreferrer">${esc(a.statement || a.title)}</a></li>`;
+  }).join("") : `<li class="leer">Keine wichtigen Aussagen in den letzten 48 Stunden.</li>`;
+}
 $("news-filter").addEventListener("click", (e) => {
   const b = e.target.closest(".chip"); if (!b) return;
-  S.newsFilter = b.dataset.f; $("news-filter").querySelectorAll(".chip").forEach((c) => c.classList.toggle("an", c === b)); renderLage();
+  S.newsFilter = b.dataset.f; $("news-filter").querySelectorAll(".chip").forEach((c) => c.classList.toggle("an", c === b)); renderLage(); renderAussagen();
 });
 
 /* ---------------- Bilanz: Setup + Prognose ---------------- */
@@ -744,7 +757,7 @@ $("z30").addEventListener("click", () => zeitraum(30)); $("z90").addEventListene
 $("d-archiv").addEventListener("toggle", () => { if ($("d-archiv").open && !S.archiv) ladeArchiv(); });
 
 /* ---------------- Laden ---------------- */
-function allesZeichnen() { renderKopf(); renderUrteil(); renderTicket(); renderChart(); renderTreiber(); renderAmd(); renderBlick(); renderTermine(); renderLage(); renderBilanz(); renderStudie(); renderRenditen(); }
+function allesZeichnen() { renderKopf(); renderUrteil(); renderTicket(); renderChart(); renderTreiber(); renderAmd(); renderBlick(); renderTermine(); renderLage(); renderAussagen(); renderBilanz(); renderStudie(); renderRenditen(); }
 async function ladeLive() { try { S.live = await lade("live.json"); } catch (e) { S.live = null; } if (S.dash) { renderKopf(); renderTicket(); renderChart(); renderAmd(); } }
 async function ladeDash() {
   try { S.dash = await lade("dashboard.json"); } catch (e) { $("stand").textContent = "Noch keine Daten – der Server sammelt gerade."; return; }

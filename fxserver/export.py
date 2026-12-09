@@ -17,6 +17,24 @@ from .sources.yields import SERIEN
 log = get_logger("export")
 
 
+def aussagen_liste(con, stunden: int = 48, max_n: int = 8) -> list[dict]:
+    """Aussagen einflussreicher Personen (Regierungschefs, Finanzminister, Notenbanker) – je Person und Aussage nur einmal,
+    neueste zuerst. Für die Dashboard-Karte "Wer hat was gesagt"."""
+    from .news_alarm import aehnlich
+    grenze = (datetime.now(timezone.utc) - timedelta(hours=stunden)).isoformat()
+    erg = []
+    for r in con.execute("SELECT ts, source, title, url, relevance, effect, speaker, statement FROM news "
+                         "WHERE ts>=? AND speaker IS NOT NULL AND COALESCE(relevance,0)>=4 ORDER BY ts DESC", (grenze,)):
+        r = dict(r)
+        text = r["statement"] or r["title"]
+        if any(e["speaker"] == r["speaker"] and aehnlich(e["statement"] or e["title"], text) for e in erg):
+            continue
+        erg.append(r)
+        if len(erg) >= max_n:
+            break
+    return erg
+
+
 def _whatsapp_status():
     try:
         from .common import DATA_DIR
@@ -103,6 +121,8 @@ def alles(con, treiber_daten: dict | None = None) -> None:
         n["currencies"] = json.loads(n["currencies"]) if n.get("currencies") else []
     news.sort(key=lambda n: n["ts"], reverse=True)
 
+    aussagen = aussagen_liste(con)
+
     # --- Vortagesschlüsse für die Live-Kacheln ---
     vortag = {}
     for p in PAARE:
@@ -175,6 +195,7 @@ def alles(con, treiber_daten: dict | None = None) -> None:
         "calendar": termine,
         "yields": serien, "spread": spread,
         "news": news,
+        "aussagen": aussagen,
         "stats": {"q30": forecast.quoten(evals[:30]), "last10": letzte10},
         "prev_close": vortag,
         "model": {"spanne_atr": forecast.SPANNE_ATR, "hoch_tief_atr": forecast.HOCH_TIEF_ATR},

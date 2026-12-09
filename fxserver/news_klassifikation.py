@@ -25,9 +25,12 @@ def klassifizieren(con, max_batches: int = 3) -> int:
         for r in rows:
             e = ergebnisse.get(r["id"])
             if e:
-                con.execute("""UPDATE news SET classified=1, relevance=?, currencies=?, effect=?, note=? WHERE id=?""",
+                sprecher = (e.get("sprecher") or "").strip() or None
+                con.execute("""UPDATE news SET classified=1, relevance=?, currencies=?, effect=?, note=?, speaker=?,
+                               statement=? WHERE id=?""",
                             (int(e.get("relevanz", 0)), json.dumps(e.get("waehrungen", [])), e.get("wirkung"),
-                             e.get("einordnung"), r["id"]))
+                             e.get("einordnung"), sprecher, (e.get("aussage") or "").strip() or None if sprecher else None,
+                             r["id"]))
             else:
                 con.execute("UPDATE news SET classified=1, relevance=0 WHERE id=?", (r["id"],))
         con.commit()
