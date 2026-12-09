@@ -1,0 +1,33 @@
+# Legt die Ergebnisse eines Backtest-Laufs (Artefakt) auf den Branch backtest/london-retest.
+# Getrennt vom Download-Lauf: hier läuft kein npm-Paket, nur GitHub-eigene Aktionen.
+name: Artefakt sichern
+
+on:
+  push:
+    branches: [backtest/london-retest]
+    paths: [".github/workflows/artefakt-sichern.yml"]
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  sichern:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: ergebnisse_alt
+          path: ergebnisse_alt
+          run-id: 48315818407
+          github-token: ${{ github.token }}
+      - name: Committen
+        run: |
+          ls -la ergebnisse_alt
+          git config user.name "fx-backtest"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add ergebnisse_alt
+          git commit -m "Kurse 2019 bis Mai 2024 (Test auf älteren Daten)" || echo "keine Änderungen"
+          git push
