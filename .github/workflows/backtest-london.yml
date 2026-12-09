@@ -8,7 +8,7 @@ on:
     paths: ["backtest/**", ".github/workflows/backtest-london.yml"]
 
 permissions:
-  contents: write
+  contents: read   # nur lesen: das Download-Werkzeug kann nichts ins Repository schreiben
 
 jobs:
   backtest:
@@ -25,7 +25,7 @@ jobs:
       - name: Kurse laden (Bid und Ask, 1 Minute)
         run: |
           for p in bid ask; do
-            npx -y dukascopy-node@1.51.1 -i gbpjpy -from 2019-01-01 -to 2024-06-01 -t m1 -p "$p" -f csv \
+            npx -y dukascopy-node@1.52.0 -i gbpjpy -from 2019-01-01 -to 2024-06-01 -t m1 -p "$p" -f csv \
               -dir daten -fn "gbpjpy_m1_$p" -r 5 -rp 2000 -bs 5 -bp 1500 \
               --chrome-path "$(command -v google-chrome || true)" -s
           done
@@ -34,10 +34,9 @@ jobs:
       - name: Backtest
         run: |
           ZEITBASIS=london python3 -I backtest/london_retest.py "$(ls daten/*bid*.csv | head -1)" "$(ls daten/*ask*.csv | head -1)" ergebnisse_alt 600
-      - name: Ergebnisse sichern
-        run: |
-          git config user.name "fx-backtest"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ergebnisse_alt
-          git commit -m "Kurse 2019 bis Mai 2024 (Test auf älteren Daten) ($(date -u +%F))" || echo "keine Änderungen"
-          git push
+      - name: Ergebnisse als Download bereitstellen
+        uses: actions/upload-artifact@v4
+        with:
+          name: ergebnisse_alt
+          path: ergebnisse_alt
+          retention-days: 7
