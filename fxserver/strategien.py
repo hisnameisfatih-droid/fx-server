@@ -369,8 +369,9 @@ Z369_VARIANTEN = [
 # London-Retest (Fatih, 14.11.2026): Range = 5-Min-Kerze 30 Min nach London-Open, Ausbruch per Schlusskurs,
 # Rücklauf in die Range -> Stop-Order an der Ausbruchskante, SL 30 / TP 45 Pips, Storno an der Gegenseite.
 # Schwache Fälle (Ausbruch nach unten erst nach 09:45 Berlin) werden ausgelassen.
-# Backtest Juni 2024–Nov. 2026 (1-Min-Kurse, 3 Pips Kosten): 425 Trades, 55,1 % Treffer, +2826 Pips (≈ +94 R),
-# PF 1,46, größter Rückgang 7,6 R; beide Jahre positiv (backtest/london_retest.py, Branch backtest/london-retest).
+# Prüfung Dez. 2026 mit genau diesem Code (5-Min-Kerzen aus 1-Min-Daten, Stop-Order bei Lücke zum Eröffnungskurs,
+# 3 Pips Kosten): 2019–Mai 2024 773 Trades, 47 % Treffer, −24 R | Juni 2024–Nov. 2026 354 Trades, 59 %, +82 R.
+# Frühere Angabe (+94 R in 2 Jahren) stammte aus einem Skript, das Stop-Orders immer genau an der Kante füllte.
 # ------------------------------------------------------------
 def lr_zeiten(datum: str, p: dict) -> tuple[time, time, time]:
     """Range-Start, Range-Ende und Einstiegsschluss in Berliner Zeit (aus Ortszeit p["tz"])."""

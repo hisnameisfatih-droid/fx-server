@@ -88,15 +88,13 @@ def text_lr(d: dict, historie: str | None = None) -> str:
          f"Gültig bis {d['gueltig_bis']}. Läuft der Kurs vorher bis {de_zahl(d['storno'])} (Gegenseite der Range), "
          f"Order löschen – dann kein Trade."]
     z = [x for x in z if x]
-    if d.get("vortag") == "gegen":
-        z.append("Hinweis: Trade läuft GEGEN die Vortagesrichtung – im Backtest die bessere Hälfte (57 % Treffer).")
-    elif d.get("vortag") == "mit":
-        z.append("Hinweis: Trade läuft MIT der Vortagesrichtung – im Backtest die schwächere Hälfte (53 % Treffer).")
+    # Vortagesrichtung: Hinweis entfernt (Dez. 2026) – mit realistischer Füllung 2019–2026 kein Unterschied.
     if r > 0 and d.get("frueh"):
-        z.append(f"Früher Ausbruch nach oben: Im Backtest lief hier auch ein weites Ziel gut – optional TP "
-                 f"{de_zahl(round(d['entry'] + 90 * PIP, 3))} (+90 P) statt +{d['ziel_pips']} P.")
+        z.append(f"Früher Ausbruch nach oben: Im Backtest 2019–2026 war TP {de_zahl(round(d['entry'] + 90 * PIP, 3))} "
+                 f"(+90 P) in beiden Zeiträumen besser als +{d['ziel_pips']} P – optional weiteres Ziel.")
     if historie:
         z.append(historie)
+    z.append(LR_LANGZEIT)
     z.append("Keine Anlageberatung.")
     return "\n".join(z)
 
@@ -167,6 +165,10 @@ def verlauf(con, vid: str, vor_datum: str | None = None, n: int = 5) -> list[dic
 def _vz(x: float, d: int = 0) -> str:
     """Vorzeichen-Zahl im deutschen Format: +32 / −5,7."""
     return f"{x:+.{d}f}".replace(".", ",").replace("-", "−")
+
+
+LR_LANGZEIT = ("Langzeit-Test 2019–2026 (Server-Regeln): +57 R gesamt, aber 2019–Mai 2024 −24 R, "
+               "Juni 2024–Nov. 2026 +82 R → Phasen ohne Vorteil möglich.")
 
 
 def _kurz_datum(d: str) -> str:

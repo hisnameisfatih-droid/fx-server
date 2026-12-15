@@ -575,6 +575,23 @@ $("news-filter").addEventListener("click", (e) => {
   S.newsFilter = b.dataset.f; $("news-filter").querySelectorAll(".chip").forEach((c) => c.classList.toggle("an", c === b)); renderLage(); renderAussagen();
 });
 
+/* ---------------- Montag long (Papier-Beobachtung) ---------------- */
+function renderMontag() {
+  const m = S.dash?.montag; if (!m) { $("montag").innerHTML = `<p class="hinweis">Noch keine Daten.</p>`; return; }
+  const b = m.bilanz || {}, o = m.offen, kl = (v) => (v > 0 ? "ok" : v < 0 ? "nein" : "");
+  const dt = (d) => new Date(d + "T12:00:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit", year: "2-digit" });
+  $("montag-stand").textContent = b.montage ? `${b.montage} Montage live` : "startet am nächsten Montag";
+  let h = `<p class="hinweis">${esc(m.regel)}. Nur Papier – nach etwa 3 Monaten entscheiden.</p>`;
+  if (o) h += `<div class="montag-offen"><b>Heute läuft:</b> Einstieg ${o.entry.toLocaleString("de-DE")} → jetzt ${o.kurs.toLocaleString("de-DE")}
+    <span class="${kl(o.pips)}"><b>${vz(o.pips, 1, " P")}</b></span> <span class="hinweis">(tiefster Stand ${vz(o.tief_pips, 0)}, höchster ${vz(o.hoch_pips, 0)})</span></div>`;
+  h += `<div class="kpis">${kpi(b.montage ?? 0, "Montage live")}${kpi(pz(b.plus_pct), "im Plus")}${kpi(vz(b.summe_pips, 0, " P"), "Summe nach Kosten")}${kpi(vz(b.avg_pips, 1, " P"), "Ø je Montag")}</div>`;
+  h += `<div class="tabbox"><table><thead><tr><th>Backtest</th><th class="r">Montage</th><th class="r">Ø</th><th class="r">im Plus</th><th class="r">Summe</th></tr></thead><tbody>` +
+    (m.backtest || []).map((x) => `<tr><td>${esc(x.zeitraum)}</td><td class="r">${x.tage}</td><td class="r">${vz(x.avg_pips, 1, " P")}</td><td class="r">${x.plus_pct} %</td><td class="r">${vz(x.summe_pips, 0, " P")}</td></tr>`).join("") + `</tbody></table></div>`;
+  if ((m.liste || []).length) h += `<div class="tabbox"><table><thead><tr><th>Montag</th><th class="r">Einstieg</th><th class="r">Ausstieg</th><th class="r">tiefster</th><th class="r">Pips</th></tr></thead><tbody>` +
+    m.liste.map((r) => `<tr><td>${dt(r.date)}</td><td class="r">${r.entry.toLocaleString("de-DE")}</td><td class="r">${r.kurs.toLocaleString("de-DE")}</td><td class="r">${vz(r.tief_pips, 0)}</td><td class="r ${kl(r.pips)}"><b>${vz(r.pips, 0)}</b></td></tr>`).join("") + `</tbody></table></div>`;
+  $("montag").innerHTML = h;
+}
+
 /* ---------------- Bilanz: Setup + Prognose ---------------- */
 function kpi(w, l, v = "") { return `<div class="kpi"><div class="w">${w}</div><div class="l">${l}</div>${v ? `<div class="v">${v}</div>` : ""}</div>`; }
 const pz = (x) => (x == null ? "–" : `${x.toLocaleString("de-DE")} %`);
@@ -757,7 +774,7 @@ $("z30").addEventListener("click", () => zeitraum(30)); $("z90").addEventListene
 $("d-archiv").addEventListener("toggle", () => { if ($("d-archiv").open && !S.archiv) ladeArchiv(); });
 
 /* ---------------- Laden ---------------- */
-function allesZeichnen() { renderKopf(); renderUrteil(); renderTicket(); renderChart(); renderTreiber(); renderAmd(); renderBlick(); renderTermine(); renderLage(); renderAussagen(); renderBilanz(); renderStudie(); renderRenditen(); }
+function allesZeichnen() { renderKopf(); renderUrteil(); renderTicket(); renderChart(); renderTreiber(); renderAmd(); renderBlick(); renderTermine(); renderLage(); renderAussagen(); renderMontag(); renderBilanz(); renderStudie(); renderRenditen(); }
 async function ladeLive() { try { S.live = await lade("live.json"); } catch (e) { S.live = null; } if (S.dash) { renderKopf(); renderTicket(); renderChart(); renderAmd(); } }
 async function ladeDash() {
   try { S.dash = await lade("dashboard.json"); } catch (e) { $("stand").textContent = "Noch keine Daten – der Server sammelt gerade."; return; }

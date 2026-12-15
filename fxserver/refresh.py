@@ -63,6 +63,11 @@ def main() -> int:
         amd_mod.pruefen(con, senden=lambda text: whatsapp(text, log, art="muster"), treiber_stufe=kv_get(con, "treiber:stufe"))
     except Exception as e:  # noqa: BLE001
         log.warning("AMD: %s", e)
+    try:
+        from . import montag
+        montag.verfolgen(con)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Montag: %s", e)
     # Nachrichten alle 2 Minuten (nach den Mustern, damit die nie warten): laden, einordnen, Wichtiges sofort melden
     if faellig(con, "news", NEWS_TAKT - 10):
         try:

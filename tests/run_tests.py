@@ -920,5 +920,29 @@ amd_mod.LIVE[:] = _alt_live
 common.telegram, common.TELEGRAM_BOT_TOKEN = _orig_tg, _orig_tok
 common.NUR_WICHTIGES = False
 
+print("Montag long")
+from fxserver import montag as montag_mod  # noqa: E402
+_mcon = sqlite3.connect(":memory:"); _mcon.row_factory = sqlite3.Row
+_mo = date(2026, 12, 14)   # Montag
+_mk = [(datetime(2026, 12, 14, 8, 55) + timedelta(minutes=5 * i), 200 + i * 0.01, 200.05 + i * 0.01, 199.9 + i * 0.01,
+        200.02 + i * 0.01) for i in range(150)]
+pruefe(montag_mod.verfolgen(_mcon, datetime(2026, 12, 15, 10, 0), _mk) is None, "Montag: dienstags nichts")
+pruefe(montag_mod.verfolgen(_mcon, datetime(2026, 12, 14, 8, 58), _mk) is None, "Montag: vor 09:00 nichts")
+_e = montag_mod.verfolgen(_mcon, datetime(2026, 12, 14, 12, 3), [k for k in _mk if k[0] < datetime(2026, 12, 14, 12, 0)])
+pruefe(_e and _e["state"] == "offen" and _e["entry"] == 200.01, f"Montag: Einstieg zum Eröffnungskurs 09:00 ({_e})")
+_e = montag_mod.verfolgen(_mcon, datetime(2026, 12, 14, 21, 1), _mk)
+pruefe(_e and _e["state"] == "fertig" and _e["kurs"] == round(200.02 + 144 * 0.01, 3), f"Montag: Ausstieg mit 20:55-Kerze ({_e})")
+pruefe(abs(_e["pips"] - ((200.02 + 1.44 - 200.01) / 0.01 - 3)) < 0.2, "Montag: Pips nach 3 Pips Kosten")
+pruefe(montag_mod.verfolgen(_mcon, datetime(2026, 12, 14, 21, 30), _mk) is None, "Montag: abgeschlossener Tag bleibt")
+_x = montag_mod.export_daten(_mcon)
+pruefe(_x["bilanz"]["montage"] == 1 and _x["offen"] is None and len(_x["backtest"]) == 2, "Montag: Export fürs Dashboard")
+_lr_txt = amd_mod.text_lr({"name": "London-Retest", "richtung": 1, "spanne": [210.2, 210.0], "range_von": "09:30",
+                           "range_bis": "09:35", "breite_pips": 20, "ausbruch_zeit": "09:40", "ruecklauf_zeit": "09:50",
+                           "entry": 210.2, "sl": 209.9, "tp": 210.65, "risiko_pips": 30, "ziel_pips": 45, "start": "09:55",
+                           "gueltig_bis": "13:00", "storno": 210.0, "vortag": "gegen", "frueh": True}) \
+    if hasattr(amd_mod, "text_lr") else ""
+pruefe("Vortagesrichtung" not in _lr_txt and "Langzeit" in _lr_txt and "+90 P" in _lr_txt,
+       "London-Retest-Text: ohne Vortag-Hinweis, mit Langzeit-Zeile")
+
 print("ALLE TESTS OK" if not FEHLER else f"{len(FEHLER)} FEHLER: {FEHLER}")
 sys.exit(1 if FEHLER else 0)

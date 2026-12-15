@@ -17,6 +17,14 @@ from .sources.yields import SERIEN
 log = get_logger("export")
 
 
+def _montag(con):
+    try:
+        from . import montag
+        return montag.export_daten(con)
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def aussagen_liste(con, stunden: int = 48, max_n: int = 8) -> list[dict]:
     """Aussagen einflussreicher Personen (Regierungschefs, Finanzminister, Notenbanker) – je Person und Aussage nur einmal,
     neueste zuerst. Für die Dashboard-Karte "Wer hat was gesagt"."""
@@ -185,6 +193,7 @@ def alles(con, treiber_daten: dict | None = None) -> None:
         },
         "treiber": treiber_daten,
         "amd": amd_mod.export_daten(con, jetzt),
+        "montag": _montag(con),
         "treiber_verlauf": treiber_hist,
         "treiber_studie": treiber_mod.studie() or None,
         "setup": setup_heute,
