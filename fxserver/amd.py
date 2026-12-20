@@ -82,16 +82,14 @@ def text_lr(d: dict, historie: str | None = None) -> str:
     z = [f"⚠️ Achtung, gleich mögliches Entry ({d['name']}) {d['ruecklauf_zeit']}",
          f"Range {d['range_von']}–{d['range_bis']}: {de_zahl(tief)} – {de_zahl(hoch)} ({d['breite_pips']:.0f} P). "
          f"Ausbruch nach {'oben' if r > 0 else 'unten'} ({d['ausbruch_zeit']}), jetzt zurück in der Range.",
-         f"Order: {'BUY' if r > 0 else 'SELL'}-STOP {de_zahl(d['entry'])} | SL {de_zahl(d['sl'])} (−{d['risiko_pips']} P) | "
-         f"TP {de_zahl(d['tp'])} (+{d['ziel_pips']} P)",
+         f"{'BUY' if r > 0 else 'SELL'}-STOP {de_zahl(d['entry'])} – in 3 gleich großen Teilen:",
+         *_lr_teile(d),
          f"Order erst ab {d['start']} anlegen (nächste 5-Min-Kerze) – im Backtest besser als sofort." if d.get("start") else "",
          f"Gültig bis {d['gueltig_bis']}. Läuft der Kurs vorher bis {de_zahl(d['storno'])} (Gegenseite der Range), "
          f"Order löschen – dann kein Trade."]
     z = [x for x in z if x]
     # Vortagesrichtung: Hinweis entfernt (Dez. 2026) – mit realistischer Füllung 2019–2026 kein Unterschied.
-    if r > 0 and d.get("frueh"):
-        z.append(f"Früher Ausbruch nach oben: Im Backtest 2019–2026 war TP {de_zahl(round(d['entry'] + 90 * PIP, 3))} "
-                 f"(+90 P) in beiden Zeiträumen besser als +{d['ziel_pips']} P – optional weiteres Ziel.")
+    # TP-90-Hinweis für frühe Longs entfällt seit 21.12.2026: Teil B hat immer TP 90.
     if historie:
         z.append(historie)
     z.append(LR_LANGZEIT)
@@ -167,8 +165,24 @@ def _vz(x: float, d: int = 0) -> str:
     return f"{x:+.{d}f}".replace(".", ",").replace("-", "−")
 
 
-LR_LANGZEIT = ("Langzeit-Test 2019–2026 (Server-Regeln): +57 R gesamt, aber 2019–Mai 2024 −24 R, "
-               "Juni 2024–Nov. 2026 +82 R → Phasen ohne Vorteil möglich.")
+LR_LANGZEIT = ("Backtest 2019–Nov. 2026, Pips je Teil (2019–Mai 24 / Juni 24–Nov. 26): A −706 / +2452, "
+               "B +1640 / +2796, C +2190 / +3183. Nur ~40 % Treffer bei B/C, Serien bis 10 Verluste möglich.")
+
+
+def _lr_teile(d: dict) -> list[str]:
+    """Die drei Teil-Orders des London-Retests (gleicher Einstieg, verschiedene Ausstiege)."""
+    from .strategien import LR_TEILE
+    r, e = d["richtung"], d["entry"]
+    z = []
+    for t, p in LR_TEILE.items():
+        sl = de_zahl(round(e - r * p["sl_pips"] * PIP, 3))
+        if p["tp_pips"] >= 150:
+            z.append(f"{t}: SL {sl} (−{p['sl_pips']:.0f} P) | kein TP – um 21:00 schließen")
+        else:
+            z.append(f"{t}: SL {sl} (−{p['sl_pips']:.0f} P) | TP {de_zahl(round(e + r * p['tp_pips'] * PIP, 3))} "
+                     f"(+{p['tp_pips']:.0f} P)")
+    z.append("Größe z. B. 3 × 20.000 £ bei 10.000 € Konto (≈ 1 % Risiko gesamt). SL/TP sofort beim Anlegen setzen.")
+    return z
 
 
 def _kurz_datum(d: str) -> str:
@@ -361,7 +375,7 @@ def _pruefen(con, jetzt: datetime | None = None, senden=None, treiber_stufe: int
                     texte.append(f"🟢 {'Limit gefüllt' if limit else 'Entry ausgelöst'} ({d['name']}): {RICHTUNG[tr.richtung]} "
                                  f"{de_zahl(tr.entry)} um {tr.t_entry:%H:%M} | SL {de_zahl(tr.sl)} | TP {de_zahl(tr.tp)}")
                 if neu_state in ("tp", "sl", "zeit"):
-                    symbol = {"tp": "✅ Ziel erreicht", "sl": "❌ Stop erreicht", "zeit": "⏹ zum Tagesende geschlossen"}[neu_state]
+                    symbol = {"tp": "✅ Ziel erreicht", "sl": "❌ Stop erreicht", "zeit": "⏹ Schluss – jetzt in Plus500 schließen"}[neu_state]
                     txt = (f"{symbol} ({d['name']}): {RICHTUNG[tr.richtung]} {de_zahl(tr.entry)} → "
                            f"{de_zahl(tr.exit)} = {tr.pips:+.0f} Pips | {tr.t_exit:%H:%M}")
                     bisher = verlauf(con, p["id"], n=20)
@@ -422,6 +436,10 @@ def _pruefen(con, jetzt: datetime | None = None, senden=None, treiber_stufe: int
     if texte and senden:
         for t in texte:
             vid = next((p["id"] for p in LIVE if f"({p['name']})" in t), None)
+            teil = next((p.get("teil") for p in LIVE if p["id"] == vid), None)
+            if teil in ("B", "C") and not t.startswith(("✅", "❌", "⏹ Schluss")):
+                log.info("Teil %s: nur Ergebnis per WhatsApp (Signal kommt mit Teil A): %s", teil, t.splitlines()[0])
+                continue
             ok, _ = bewaehrt(vid) if vid else (False, None)
             immer = vid in IMMER_MELDEN   # Vorwarnung, Entry, Entwarnung und Ergebnis
             from .common import NUR_WICHTIGES

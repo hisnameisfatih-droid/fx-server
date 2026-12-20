@@ -775,11 +775,11 @@ def _lr_tag(nach):
     return ks
 
 
-def _lr_lauf(ks):
+def _lr_lauf(ks, varianten=None):
     c = sqlite3.connect(":memory:"); c.row_factory = sqlite3.Row
     alt_atr, alt_live = amd_mod._atr, list(amd_mod.LIVE)
     amd_mod._atr = lambda con, heute: 1.0
-    amd_mod.LIVE[:] = [_plr]
+    amd_mod.LIVE[:] = varianten or [_plr]
     msgs = []
     try:
         for minute in range(9 * 60 + 31, 21 * 60 + 10, 1):
@@ -810,7 +810,9 @@ pruefe(_ph == "signal" and _st == "tp" and _dd["entry"] == 210.10 and _dd["sl"] 
        and _dd["storno"] == 210.00 and _dd["ruecklauf_zeit"] == "09:45",
        f"London-Retest: Buy-Stop an der Range-Kante, SL 30 / TP 45, Ziel erreicht ({_ph}/{_st})")
 pruefe([x.split(" (")[0] for x in _m] == ["⚠️ Achtung, gleich mögliches Entry", "🟢 Entry ausgelöst", "✅ Ziel erreicht"]
-       and "BUY-STOP 210,100 | SL 209,800 (−30 P) | TP 210,550 (+45 P)" in _m[0] and "Order löschen" in _m[0],
+       and "BUY-STOP 210,100 – in 3 gleich großen Teilen" in _m[0] and "A: SL 209,800 (−30 P) | TP 210,550 (+45 P)" in _m[0]
+       and "B: SL 209,850 (−25 P) | TP 211,000 (+90 P)" in _m[0] and "C: SL 209,800 (−30 P) | kein TP – um 21:00" in _m[0]
+       and "Order löschen" in _m[0],
        f"London-Retest: WhatsApp Vorwarnung beim Rücklauf, Entry, Ziel ({[x.splitlines()[0] for x in _m]})")
 print("\n    " + _m[0].replace("\n", "\n    ") + "\n")
 # 2) Nach dem Rücklauf fällt der Kurs bis zur Gegenseite 210,00, ohne vorher neu auszubrechen -> kein Trade
@@ -941,8 +943,18 @@ _lr_txt = amd_mod.text_lr({"name": "London-Retest", "richtung": 1, "spanne": [21
                            "entry": 210.2, "sl": 209.9, "tp": 210.65, "risiko_pips": 30, "ziel_pips": 45, "start": "09:55",
                            "gueltig_bis": "13:00", "storno": 210.0, "vortag": "gegen", "frueh": True}) \
     if hasattr(amd_mod, "text_lr") else ""
-pruefe("Vortagesrichtung" not in _lr_txt and "Langzeit" in _lr_txt and "+90 P" in _lr_txt,
-       "London-Retest-Text: ohne Vortag-Hinweis, mit Langzeit-Zeile")
+pruefe("Vortagesrichtung" not in _lr_txt and "Backtest 2019" in _lr_txt and "+90 P" in _lr_txt,
+       "London-Retest-Text: ohne Vortag-Hinweis, mit drei Teilen und Backtest-Zeile")
+# Drei Teile live: eine Signal-Nachricht (Teil A), ein Entry, Ergebnisse je Teil
+(_ph, _st, _dd), _m3 = _lr_lauf(_lr_tag([(210.05, 210.16, 210.04, 210.14), (210.14, 210.18, 210.12, 210.15),
+                                         (210.15, 210.15, 210.08, 210.09), (210.09, 210.20, 210.09, 210.19),
+                                         (210.19, 210.60, 210.18, 210.58), (210.58, 211.05, 210.55, 211.02)]),
+                                varianten=list(strategien.LR_VARIANTEN))
+_k = [x.splitlines()[0] for x in _m3]
+pruefe(sum(x.startswith("⚠️") for x in _k) == 1 and sum(x.startswith("🟢") for x in _k) == 1
+       and any("✅ Ziel erreicht (London-Retest)" in x for x in _k) and any("✅ Ziel erreicht (London-Retest B · TP 90)" in x for x in _k)
+       and any(x.startswith("⏹ Schluss – jetzt in Plus500 schließen (London-Retest C") for x in _k),
+       f"London-Retest in 3 Teilen: 1 Signal, 1 Entry, Ergebnis je Teil ({_k})")
 
 print("ALLE TESTS OK" if not FEHLER else f"{len(FEHLER)} FEHLER: {FEHLER}")
 sys.exit(1 if FEHLER else 0)

@@ -448,11 +448,20 @@ def lr(ctx: Kontext, p: dict) -> Setup | None:
     return lr_setup(erg, p)
 
 
+_LR_BASIS = {"strategie": "lr", "tz": "Europe/London", "range_von": "08:30", "entry_bis": "12:00", "min_breite_pips": 1.0,
+             "schluss": time(21, 0), "live": True, "schwach_auslassen": True, "frueh_min": 10}
+# Seit 21.12.2026 in drei gleich großen Teilen (gleiches Signal, gleicher Einstieg, verschiedene Ausstiege).
+# Prüfung 2019–Nov. 2026 mit diesem Code (Pips je Teil, 3 Pips Kosten), 2019–Mai 2024 / Juni 2024–Nov. 2026:
+#   A  SL 30 / TP 45        −706 / +2452 P
+#   B  SL 25 / TP 90        +1640 / +2796 P
+#   C  SL 30, Schluss 21:00 +2190 / +3183 P   (TP 150 wird fast nie erreicht = praktisch kein Ziel)
+# Teil A ist die bisherige Variante und schickt die Signal-Nachricht mit allen drei Teilen; B und C melden nur ihr Ergebnis.
 LR_VARIANTEN = [
-    {"strategie": "lr", "id": "lr_london", "name": "London-Retest", "tz": "Europe/London", "range_von": "08:30",
-     "entry_bis": "12:00", "sl_pips": 30.0, "tp_pips": 45.0, "min_breite_pips": 1.0, "schluss": time(21, 0), "live": True,
-     "schwach_auslassen": True, "frueh_min": 10},
+    {**_LR_BASIS, "id": "lr_london", "name": "London-Retest", "teil": "A", "sl_pips": 30.0, "tp_pips": 45.0},
+    {**_LR_BASIS, "id": "lr_london_b", "name": "London-Retest B · TP 90", "teil": "B", "sl_pips": 25.0, "tp_pips": 90.0},
+    {**_LR_BASIS, "id": "lr_london_c", "name": "London-Retest C · bis 21:00", "teil": "C", "sl_pips": 30.0, "tp_pips": 150.0},
 ]
+LR_TEILE = {p["teil"]: p for p in LR_VARIANTEN}
 
 STRATEGIEN = {"orb": orb, "reversion": reversion, "trend": trend, "amd": amd, "z369": z369, "lr": lr}
 

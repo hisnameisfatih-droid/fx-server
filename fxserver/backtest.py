@@ -244,7 +244,8 @@ def urteil(k: dict) -> tuple[str, str]:
 # ------------------------------------------------------------
 WOCHE_SETUPS = {"london_trend": "09:00-Setup", "amd_london": "AMD Asien → London", "amd_ny": "AMD London → New York",
                 "z369_berlin_retrace_2r": "3-6-9 Berlin-Zeit", "z369_london_retrace_2r": "3-6-9 London-Zeit",
-                "z369_newyork_retrace_2r": "3-6-9 New-York-Zeit", "lr_london": "London-Retest"}
+                "z369_newyork_retrace_2r": "3-6-9 New-York-Zeit", "lr_london": "London-Retest A · TP 45",
+                "lr_london_b": "London-Retest B · TP 90", "lr_london_c": "London-Retest C · bis 21:00"}
 WOCHENTAG = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"]
 ERGEBNIS = {"tp": "✅", "sl": "❌", "zeit": "⏹"}
 
