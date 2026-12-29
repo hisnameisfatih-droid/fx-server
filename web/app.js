@@ -6,7 +6,7 @@ const PIP = 0.01, TZ = "Europe/Berlin";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const zahl = (v, d = 3) => (v == null || isNaN(v) ? "–" : Number(v).toLocaleString("de-DE", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−"));
 const vz = (v, d = 0, suf = "") => (v == null || isNaN(v) ? "–" : (v > 0 ? "+" : v < 0 ? "−" : "") + zahl(Math.abs(v), d) + suf);
-const kl = (v) => (v > 0 ? "auf" : v < 0 ? "ab" : "still");
+const kl = (v) => (v > 0 ? "ok" : v < 0 ? "bad" : "dim");
 const uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit", timeZone: TZ });
 const tagIso = (d) => d.toLocaleDateString("sv-SE", { timeZone: TZ });
 const minus = (s) => esc(s).replace(/(^|[\s(])-(?=\d)/g, "$1−");
@@ -21,179 +21,171 @@ const fxZeit = (hm) => { const s0 = S.d.fx_window[0], [h, m] = hm.split(":").map
   return s0 + ((h * 60 + m - a * 60 - b + 1440) % 1440) * 60; };
 async function lade(n) { const r = await fetch(`data/${n}?t=${Date.now()}`, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return r.json(); }
 
+/* ---------- Bausteine ---------- */
+/* Zeile mit Titel, Unterzeile, rechtem Wert. Mit `blatt` wird sie zum Knopf, der Details öffnet. */
+const zeile = ({ t, u = "", uk = "", r = "", ru = "", ruk = "", blatt = "", k = "" }) => { const e = blatt ? "button" : "div";
+  return `<${e} class="zeile ${k}"${blatt ? ` type="button" data-blatt="${blatt}"` : ""}><span class="l"><b>${t}</b>${u ? `<small class="${uk}">${u}</small>` : ""}</span>${r || ru ? `<span class="r">${r ? `<b>${r}</b>` : ""}${ru ? `<small class="${ruk}">${ru}</small>` : ""}</span>` : ""}</${e}>`; };
+const gruppe = (titel, inhalt) => `<div>${titel ? `<h2>${titel}</h2>` : ""}<div class="karte">${inhalt}</div></div>`;
+const BEWEGUNG = (f) => (!f ? "" : f >= 1.2 ? `An solchen Tagen bewegt sich GBP/JPY etwa ${zahl(f, 1)}-mal so stark wie sonst.` : "Bewegt GBP/JPY meist nicht stärker als ein normaler Tag.");
+const dauer = (d) => { const m = Math.round((d - Date.now()) / 6e4); return m < 0 ? "vorbei" : m < 60 ? `in ${m} Min` : m < 720 ? `in ${Math.floor(m / 60)} Std ${m % 60 ? `${m % 60} Min` : ""}` : inTagen(d); };
+
 function kopf() {
   const p = preis() ?? S.d?.treiber?.kurs, vor = S.d?.profi?.marken?.vortag_schluss, ch = p && vor ? (p / vor - 1) * 100 : null;
-  $("k-preis").textContent = zahl(p);
-  $("k-chg").className = kl(ch); $("k-chg").textContent = ch == null ? "" : vz(ch, 2, " %");
-  const l = S.live, stoer = [];
-  const ts = l?.pairs?.gbpjpy?.ts, alt = ts ? (Date.now() / 1000 - ts) / 60 : null, dAlt = S.d ? (Date.now() - new Date(S.d.generated)) / 6e4 : null;
-  $("stand").textContent = !l ? "keine Live-Kurse" : l.market_closed ? "Markt geschlossen" : alt == null ? "keine Live-Kurse" : alt < 2 ? `live, ${uhr(new Date(ts * 1000))}` : `Kurs von ${uhr(new Date(ts * 1000))}`;
-  if (l && !l.market_closed && (alt == null || alt > 5)) stoer.push(`Seit ${alt == null ? "dem Start" : `${Math.round(alt)} Minuten`} kommen keine Kurse an. Signale können fehlen. Kurs direkt in Plus500 prüfen.`);
-  if (!l && S.fehler > 1) stoer.push("Live-Kurse lassen sich nicht laden. Signale können fehlen.");
-  if (dAlt > 10) stoer.push(`Der Server hat diese Seite seit ${Math.round(dAlt)} Minuten nicht erneuert. Termine und Ampel können veraltet sein.`);
-  if (S.d?.whatsapp && !S.d.whatsapp.ok) stoer.push(`WhatsApp kommt nicht an. CallMeBot meldet: „${esc(S.d.whatsapp.antwort || "keine Antwort")}“`);
-  if (l?.tiingo_mb_month >= 800) stoer.push(`Kursdaten: ${zahl(l.tiingo_mb_month, 0)} MB in diesem Monat verbraucht. Im Gratis-Plan von Tiingo ist bei etwa 1.000 MB Schluss.`);
-  $("stoerung").hidden = !stoer.length; $("stoerung").innerHTML = stoer.map((x) => `<p>${x}</p>`).join("");
+  $("k-preis").textContent = zahl(p); $("k-chg").className = kl(ch); $("k-chg").textContent = ch == null ? "" : vz(ch, 2, " %");
+  const l = S.live, x = [], ts = l?.pairs?.gbpjpy?.ts, alt = ts ? (Date.now() / 1000 - ts) / 60 : null, dAlt = S.d ? (Date.now() - new Date(S.d.generated)) / 6e4 : null;
+  $("stand").textContent = !l ? "keine Kurse" : l.market_closed ? "geschlossen" : alt != null && alt < 2 ? "GBP/JPY live" : ts ? `Kurs von ${uhr(new Date(ts * 1000))}` : "keine Kurse";
+  if (l && !l.market_closed && (alt == null || alt > 5)) x.push(`${alt == null ? "Es kommen keine Kurse an" : `Seit ${Math.round(alt)} Minuten keine Kurse`}. Signale können fehlen, bitte Plus500 prüfen.`);
+  if (!l && S.fehler > 1) x.push("Live-Kurse laden nicht. Signale können fehlen.");
+  if (dAlt > 10) x.push(`Diese Seite ist seit ${Math.round(dAlt)} Minuten nicht erneuert worden. Termine können veraltet sein.`);
+  if (S.d?.whatsapp && !S.d.whatsapp.ok) x.push(`WhatsApp kommt nicht an. CallMeBot meldet: „${esc(S.d.whatsapp.antwort || "keine Antwort")}“`);
+  if (l?.tiingo_mb_month >= 800) x.push(`${zahl(l.tiingo_mb_month, 0)} MB Kursdaten verbraucht. Bei etwa 1.000 MB im Monat ist im Gratis-Plan Schluss.`);
+  $("stoerung").hidden = !x.length; $("stoerung").innerHTML = x.map((t) => `<p>${t}</p>`).join("");
 }
 
-/* Tagesband: Handelszeiten, rote Termine, Einstiegsfenster und "jetzt" auf einer Achse */
-function band(pr) {
-  const jetzt = Date.now() / 1000, heute = tagIso(new Date());
-  const W = Math.min(696, $("ampel").clientWidth - 36) || 340, H = 104, l = 2, r = W - 2;
-  const mit = pr.sitzungen[1] ? pr.sitzungen[1].von : jetzt, [hh, mm] = uhr(new Date(mit * 1000)).split(":").map(Number);
-  const t0 = mit - (hh * 60 + mm) * 60, X = (t) => l + Math.max(0, Math.min(1, (t - t0) / 86400)) * (r - l);
-  let s = `<svg class="band" viewBox="0 0 ${W} ${H}" role="img" aria-label="Tagesablauf mit Handelszeiten und roten Terminen">`;
-  pr.sitzungen.forEach((z, i) => { const a = X(z.von), b = X(z.bis), y = 30 + i * 17;
-    s += `<rect x="${a}" y="${y}" width="${Math.max(0, b - a)}" height="14" fill="rgba(238,244,244,.16)"/><text x="${a + 5}" y="${y + 11}">${esc(z.name)}</text>`; });
-  for (const h of [0, 6, 12, 18]) s += `<text class="dim" x="${X(t0 + h * 3600) + (h ? 0 : 0)}" y="${H - 4}" text-anchor="${h ? "middle" : "start"}">${String(h).padStart(2, "0")}:00</text>`;
-  s += `<text class="dim" x="${r}" y="${H - 4}" text-anchor="end">24:00</text>`;
-  let vor = -99;
-  for (const e of pr.termine.filter((e) => e.ts.slice(0, 10) === heute)) { const x = X(new Date(e.ts) / 1000);
-    s += `<line x1="${x}" x2="${x}" y1="18" y2="86" stroke="${e.gross ? "#ffc15e" : "#ff7a6b"}" stroke-width="3"/>`;
-    if (x - vor > 44) { s += `<text x="${Math.min(Math.max(x, 18), W - 18)}" y="13" text-anchor="middle" style="font-weight:600">${uhr(new Date(e.ts))}</text>`; vor = x; } }
-  const x = X(jetzt); s += `<line x1="${x}" x2="${x}" y1="24" y2="86" stroke="#eef4f4" stroke-width="1.5"/><circle cx="${x}" cy="24" r="4" fill="#eef4f4"/>`;
-  return s + "</svg>";
-}
-function ampel() {
-  const pr = S.d.profi, a = pr.ampel, n = pr.termine.find((e) => new Date(e.ts) > new Date()), el = $("ampel");
-  const zins = pr.banken.filter((b) => b.naechster).sort((x, y) => x.naechster.localeCompare(y.naechster))[0];
-  const fern = !n?.zins && zins ? `Nächster Zinsentscheid: ${esc(zins.name)}, ${tagName(new Date(zins.naechster))}, ${inTagen(new Date(zins.naechster))}` : "";
-  let rest = "";
-  if (n) { const m = Math.round((new Date(n.ts) - Date.now()) / 6e4); rest = `Als Nächstes: ${esc(n.titel)} ${m < 60 ? `in ${m} Minuten` : m < 1440 ? `in ${Math.floor(m / 60)} Std ${m % 60} Min` : `${tagName(new Date(n.ts))}, ${uhr(new Date(n.ts))}`}`; }
-  el.className = `ampel ${a.farbe}`;
-  el.innerHTML = `<h1>${esc(a.titel)}</h1><ul>${a.gruende.map((g) => `<li>${esc(g)}</li>`).join("")}</ul>${[rest, fern].filter(Boolean).map((z) => `<p class="naechster">${z}</p>`).join("")}${band(pr)}`;
-}
-
-const BEWEGUNG = (f) => (!f ? "" : f >= 1.2 ? `An solchen Tagen bewegt sich GBP/JPY etwa ${zahl(f, 1)}-mal so stark wie sonst.` : "Bewegt GBP/JPY im Tagesvergleich nicht stärker als ein normaler Tag.");
-function termine() {
-  const t = S.d.profi.termine;
-  $("termine").innerHTML = t.length ? t.map((e) => { const d = new Date(e.ts);
-    const w = [e.prognose && `Prognose ${esc(e.prognose)}`, e.vorher && `vorher ${esc(e.vorher)}`].filter(Boolean).join(", ");
-    return `<div class="zeile termin${e.zins ? " zins" : ""}${d < Date.now() ? " vorbei" : ""}"><div class="t-zeit"><b>${tagName(d)}</b>${e.ungefaehr ? "ca. " : ""}${uhr(d)}</div>
-      <div><div class="t-name">${esc(e.titel)} (${esc(e.waehrung)})</div>${w ? `<div class="klein">${minus(w)}</div>` : ""}
-      ${e.wirkung ? `<div class="klein">${esc(e.wirkung)}</div>` : ""}${e.faktor ? `<div class="klein">${BEWEGUNG(e.faktor)}</div>` : ""}</div></div>`; }).join("")
-    : `<p class="leer">Keine roten Termine eingetragen. Die Termine der neuen Woche kommen am Sonntag.</p>`;
-}
-
-/* aufklappbare Zeile; offene Zeilen bleiben beim Neuzeichnen offen */
-const falte = (id, kopfz, mehr) => `<details class="auf-zu" data-id="${id}"${OFFEN.has(id) ? " open" : ""}><summary>${kopfz}</summary><div class="mehr">${mehr}</div></details>`;
-const OFFEN = new Set();
-document.addEventListener("toggle", (e) => { const i = e.target.dataset?.id; if (i && e.target.isConnected) OFFEN[e.target.open ? "add" : "delete"](i); }, true);
-function zinsen() {
-  const b = S.d.profi.banken, uk = b.find((x) => x.id === "boe"), jp = b.find((x) => x.id === "boj");
-  $("zins-satz").innerHTML = `Das Pfund bringt <b>${zahl(uk.zins - jp.zins, 2)} Prozentpunkte</b> mehr Zins als der Yen. Schrumpft der Abstand, fällt GBP/JPY meist.`;
-  $("zinsen").innerHTML = b.map((x) => { const l = x.letzter, n = x.naechster && new Date(x.naechster), m = x.markt;
-    const schritt = l.schritt > 0 ? `um ${zahl(l.schritt, 2)} erhöht` : l.schritt < 0 ? `um ${zahl(-l.schritt, 2)} gesenkt` : "gehalten";
-    const zusatz = l.text.replace(/^(gehalten|erhöht|gesenkt)\s*/, "");
-    return falte(`z-${x.id}`, `<span><span class="name">${esc(x.name)}</span>${n ? `<span class="datum">${tagName(n)}, ${x.ungefaehr ? "ca. " : ""}${uhr(n)}</span>` : ""}</span><span class="rechts gross">${esc(x.zins_text)} %</span>`,
-      `<p>${x.bestaetigt ? `Zuletzt am ${datum(l.datum)} ${schritt}${zusatz ? `, ${esc(zusatz)}` : ""}.` : ""}${n ? ` Nächster Entscheid ${inTagen(n)}.` : ""}</p>
-      ${m ? `<p>2-Jahres-Zins ${zahl(m.zins2j, 2)} %: Der Markt rechnet eher mit ${m.richtung > 0 ? "höheren" : m.richtung < 0 ? "niedrigeren" : "gleichbleibenden"} Zinsen${m.delta_bp ? ` (${vz(m.delta_bp / 100, 2)} in 5 Tagen)` : ""}.</p>` : ""}
-      <p>Höher als erwartet: ${esc(x.hoch)}.<br>Niedriger als erwartet: ${esc(x.tief)}.</p>${x.faktor ? `<p>${BEWEGUNG(x.faktor)}</p>` : ""}`) +
-      (x.bestaetigt ? "" : `<p class="klein ab">Entscheid vom ${datum(x.offen)} ist hier noch nicht bestätigt. Gezeigt wird der alte Satz.</p>`); }).join("");
-}
-
-const TREIBER = { intervention: "USD/JPY, Interventionsgefahr", spread2: "Zinsabstand UK zu Japan, 2 Jahre", us10: "US-Zinsen, 10 Jahre", vix: "Angst am Aktienmarkt (VIX)", nikkei: "Aktien Japan (Nikkei)", cftc: "Spekulanten im Yen (CFTC)" };
-function treiber() {
-  const pc = S.d.prev_close || {}, r = (p) => (preis(p) && pc[p]?.close ? Math.log(preis(p) / pc[p].close) * 100 : null), u = r("usdjpy"), g = r("gbpusd");
-  let satz = "";
-  if (u != null && g != null) { const teil = Math.abs(u) + Math.abs(g), anteil = teil ? Math.round((100 * Math.abs(u)) / teil) : 0;
-    satz = teil < 0.1 ? "Heute bewegt sich noch wenig." : anteil >= 60 ? `Heute kommt die Bewegung vor allem vom Yen (${anteil} %).` : anteil <= 40 ? `Heute kommt die Bewegung vor allem vom Pfund (${100 - anteil} %).` : "Heute bewegen Pfund und Yen den Kurs etwa gleich stark.";
-    satz += ` USD/JPY <span class="${kl(u)}">${vz(u, 2, " %")}</span>, GBP/USD <span class="${kl(g)}">${vz(g, 2, " %")}</span>.`; }
-  $("wer").innerHTML = satz;
-  const it = S.d.treiber?.items || [];
-  $("treiber").innerHTML = Object.entries(TREIBER).map(([id, name]) => { const i = it.find((x) => x.id === id); if (!i) return "";
-    const w = i.signal == null ? ["still", "keine Daten"] : i.wirkung === "stützt" ? ["auf", "stützt GBP/JPY"] : i.wirkung === "drückt" ? ["ab", "drückt GBP/JPY"] : ["still", "neutral"];
-    const wert = i.wert_text === "n/v" ? "–" : i.wert_text.replace("USD/JPY ", "").replace("% des OI", "% netto").replace(" Pp", " Punkte");
-    return falte(`t-${id}`, `<span class="name">${name}</span><span class="rechts">${minus(wert)}<small class="${w[0]}">${w[1]}</small></span>`,
-      `<p>${minus(i.text)}${i.aenderung_text && id !== "intervention" ? ` ${minus(i.aenderung_text)}.` : ""}</p><p>${esc(i.warum)}</p>`); }).join("") || `<p class="leer">Noch keine Daten.</p>`;
-}
-
-function kurs() {
-  const m = S.d.profi.marken, [x0, x1] = S.d.fx_window, roh = (S.live?.pairs?.gbpjpy?.ohlc || []).filter((b) => b[0] >= x0 && b[0] < x1);
-  const hoch = roh.length ? Math.max(...roh.map((b) => b[2])) : null, tief = roh.length ? Math.min(...roh.map((b) => b[3])) : null;
-  const weg = roh.length ? (hoch - tief) / PIP : null;
-  $("weg").textContent = weg == null ? "" : m.atr_pips ? `Heute ${zahl(weg, 0)} Pips Spanne, üblich sind ${m.atr_pips}. ${weg >= m.atr_pips ? "Der übliche Tagesweg ist schon gelaufen." : `Bis zum üblichen Tagesweg fehlen ${zahl(m.atr_pips - weg, 0)}.`}` : `Heute ${zahl(weg, 0)} Pips Spanne.`;
-  const el = $("chart");
-  if (!roh.length) el.innerHTML = `<p class="leer">Noch keine Kurse für diesen Handelstag.</p>`;
-  else {
-    const W = el.clientWidth || 340, H = W < 520 ? 250 : 320, R = 58, sch = W < 520 ? 1800 : 900, g = new Map();
-    for (const b of roh) { const k = x0 + Math.floor((b[0] - x0) / sch) * sch, a = g.get(k); if (!a) g.set(k, b.slice(1)); else { a[1] = Math.max(a[1], b[2]); a[2] = Math.min(a[2], b[3]); a[3] = b[4]; } }
-    const s = aktiv(), lin = [];
-    if (s) { lin.push(["Einstieg", s.entry, "#ffc15e"], ["Stop", s.sl, "#ff7a6b"]); if (s.ziel) lin.push(["Ziel", s.tp, "#63d2a4"]); }
-    let lo = Math.min(tief, ...lin.map((x) => x[1])), hi = Math.max(hoch, ...lin.map((x) => x[1])); const sp0 = hi - lo || .3;
-    for (const [n, v] of [["Hoch gestern", m.vortag?.[0]], ["Tief gestern", m.vortag?.[1]]]) if (v && v > lo - sp0 * .5 && v < hi + sp0 * .5) lin.push([n, v, "#8ca4ac", 1]);
-    lo = Math.min(lo, ...lin.map((x) => x[1])); hi = Math.max(hi, ...lin.map((x) => x[1])); const pad = (hi - lo) * .07; lo -= pad; hi += pad;
-    const X = (t) => ((t - x0) / (x1 - x0)) * (W - R), Y = (v) => 8 + (1 - (v - lo) / (hi - lo)) * (H - 32);
-    let o = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="GBP/JPY heute, Hoch ${zahl(hoch)}, Tief ${zahl(tief)}">`;
-    for (const t of ["03:00", "09:00", "15:00", "21:00"]) { const x = X(fxZeit(t)); o += `<line x1="${x}" x2="${x}" y1="8" y2="${H - 24}" stroke="#223d49"/><text x="${x}" y="${H - 7}" text-anchor="middle">${t}</text>`; }
-    const belegt = [];
-    for (const [n, v, f, d] of lin) { let ty = Y(v) - 5; while (belegt.some((b) => Math.abs(b - ty) < 13)) ty += 13; belegt.push(ty);
-      o += `<line x1="0" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}" stroke="${f}" ${d ? 'stroke-dasharray="2 4"' : 'stroke-width="1.6"'}/><text x="2" y="${ty}" style="fill:${f}">${n} ${zahl(v)}</text>`; }
-    const bw = Math.max(2, ((W - R) / ((x1 - x0) / sch)) * .62);
-    for (const [t, b] of g) { const f = b[3] >= b[0] ? "#63d2a4" : "#ff7a6b", x = X(t + sch / 2), a = Y(Math.max(b[0], b[3]));
-      o += `<line x1="${x}" x2="${x}" y1="${Y(b[1])}" y2="${Y(b[2])}" stroke="${f}"/><rect x="${x - bw / 2}" y="${a}" width="${bw}" height="${Math.max(1, Y(Math.min(b[0], b[3])) - a)}" fill="${f}"/>`; }
-    const p = roh[roh.length - 1][4]; o += `<rect x="${W - R + 3}" y="${Y(p) - 10}" width="${R - 3}" height="20" fill="#eef4f4"/><text x="${W - R / 2 + 1}" y="${Y(p) + 4}" text-anchor="middle" style="fill:#10232d;font-weight:650">${zahl(p)}</text></svg>`;
-    el.innerHTML = o;
+/* ---------- Strategien ---------- */
+const ENDE = { tp: "Ziel erreicht", sl: "Stop erreicht", zeit: "um 21:00 geschlossen" };
+const KURZ = { lr_london_c: "London bis 21:00", lr_london_b: "London Ziel 90", montag: "Montag long" };
+/* -> { text, k (Farbe), order } */
+function lage(s) {
+  const h = s.heute;
+  if (s.id === "montag") {
+    if (h?.state === "offen") { const pl = ((preis() ?? h.kurs) - h.entry) / PIP - 3; return { text: `Läuft auf Papier, ${vz(pl, 0, " Pips")}`, k: kl(pl) }; }
+    return h ? { text: `Heute beendet, ${vz(h.pips, 0, " Pips")}`, k: kl(h.pips) } : { text: "Startet Montag um 09:00" };
   }
-  const z = (n, v) => (v ? `<span>${n}</span><span>${zahl(v[0])}</span><span>${zahl(v[1])}</span>` : "");
-  $("marken").innerHTML = `<span class="kopfz"></span><span class="kopfz">Hoch</span><span class="kopfz">Tief</span>` + z("Gestern", m.vortag) + z("Diese Woche", m.woche) + z("Letzte Woche", m.vorwoche);
+  const [a, , c] = S.d.profi.strategien.lr_zeiten, d = h?.daten, jetzt = uhr(new Date());
+  if ([0, 6].includes(new Date(S.d.fx_day + "T12:00Z").getUTCDay())) return { text: "Wochenende" };
+  if (h?.phase === "signal") {
+    const L = d.richtung > 0, t = h.trade;
+    if (h.state === "verfallen") return { text: "Kein Trade, Order ungültig" };
+    if (ENDE[h.state]) return { text: `${ENDE[h.state]}, ${vz(t?.pips, 0, " Pips")}`, k: kl(t?.pips) };
+    const o = { L, entry: d.entry, sl: d.sl, ziel: s.id === "lr_london_b" ? zahl(d.tp) : "21:00", bis: d.gueltig_bis, storno: d.storno };
+    if (h.state === "läuft") { const p = preis(), pl = p && t?.entry ? ((p - t.entry) * d.richtung) / PIP : null; return { text: `${L ? "Long" : "Short"} läuft, ${vz(pl, 0, " Pips")}`, k: kl(pl), order: { ...o, laeuft: true, pl } }; }
+    return { text: `Order bereit bis ${esc(d.gueltig_bis)}`, k: "warn", order: o };
+  }
+  if (h?.phase === "kein") return { text: "Heute kein Trade", grund: d?.grund };
+  if (h?.phase === "ausbruch") return { text: "Ausbruch, wartet auf Rücklauf", k: "warn", grund: `Ausbruch nach ${d.richtung > 0 ? "oben" : "unten"} um ${d.ausbruch_zeit}. Einstieg erst, wenn der Kurs ${zahl(d.richtung > 0 ? d.spanne[0] : d.spanne[1])} wieder berührt` };
+  if (d?.spanne) return { text: "Wartet auf Ausbruch", grund: `Range ${zahl(d.spanne[1])} bis ${zahl(d.spanne[0])}. Es zählt ein 5-Minuten-Schluss außerhalb, bis ${c}` };
+  return { text: jetzt < a || jetzt >= "23:00" ? `Startet um ${a}` : jetzt >= c ? "Heute kein Signal" : "Range bildet sich" };
+}
+const orderKarte = (s, o) => `<div class="karte order"><div class="oben"><b>${o.L ? "Long" : "Short"}</b><span class="${o.laeuft ? kl(o.pl) : "warn"}">${o.laeuft ? `läuft, ${vz(o.pl, 0, " Pips")}` : `${o.L ? "Kauf" : "Verkauf"}-Stop bis ${esc(o.bis)}`}</span></div>
+  <div class="werte"><div><small>Einstieg</small><b>${zahl(o.entry)}</b></div><div><small>Stop</small><b>${zahl(o.sl)}</b></div><div><small>${s.id === "lr_london_b" ? "Ziel" : "Schließen"}</small><b>${o.ziel}</b></div></div>
+  ${o.laeuft ? "" : `<small class="dim">Löschen, wenn der Kurs vorher ${zahl(o.storno)} erreicht.</small>`}</div>`;
+const stratZeilen = (ohne = []) => S.d.profi.strategien.liste.filter((s) => !ohne.includes(s.id)).map((s) => { const l = lage(s); return zeile({ t: KURZ[s.id], u: l.text, uk: l.k || "", blatt: `s:${s.id}` }); }).join("");
+
+/* ---------- Ansichten ---------- */
+const naechsteZinsen = () => S.d.profi.banken.filter((b) => b.naechster).map((b) => ({ ts: b.naechster, titel: b.name, zins: true, blatt: `b:${b.id}`, ungefaehr: b.ungefaehr })).sort((a, b) => a.ts.localeCompare(b.ts));
+const BANKID = { "BoE-Zinsentscheid": "boe", "BoJ-Zinsentscheid": "boj", "Fed-Zinsentscheid": "fed" };
+const terminZeile = (e, i) => { const d = new Date(e.ts), z = e.zins; return zeile({ t: esc((z && !e.blatt && S.d.profi.banken.find((b) => b.id === BANKID[e.typ])?.name) || e.titel), u: `${z ? "Zinsen, " : ""}${tagName(d)}, ${e.ungefaehr ? "ca. " : ""}${uhr(d)}`, ru: dauer(d), ruk: z && d > Date.now() && tagDiff(d) <= 1 ? "warn" : "", blatt: e.blatt || `t:${i}`, k: d < Date.now() ? "vorbei" : "" }); };
+function heute() {
+  const pr = S.d.profi, a = pr.ampel, f = { rot: "bad", gelb: "warn", gruen: "ok", zu: "dim" }[a.farbe], jetzt = Date.now();
+  const kurz = a.gruende[0].split(/(?<=[a-zäöüß0-9)])\.\s/)[0].replace(/\.$/, "") + ".";
+  const kommend = pr.termine.map((e, i) => [e, i]).filter(([e]) => new Date(e.ts) > jetzt).slice(0, 2), zins = naechsteZinsen().filter((z) => !kommend.some(([e]) => e.zins && e.ts.slice(0, 10) === z.ts.slice(0, 10)))[0];
+  $("a-heute").innerHTML = `<button type="button" class="karte status ${f}" data-blatt="ampel"><span class="licht"></span><h1>${esc(a.titel)}</h1><p>${esc(kurz)}</p>${a.gruende.length > 1 ? `<p class="weiter">${a.gruende.length - 1 === 1 ? "Ein weiterer Hinweis" : `${a.gruende.length - 1} weitere Hinweise`}</p>` : ""}</button>` +
+    gruppe("Strategien", stratZeilen()) + gruppe("Als Nächstes", kommend.map(([e, i]) => terminZeile(e, i)).join("") + (zins ? terminZeile(zins) : ""));
+}
+function trades() {
+  const st = S.d.profi.strategien, offen = st.liste.map((s) => [s, lage(s).order]).filter(([, o]) => o);
+  $("a-trades").innerHTML = offen.map(([s, o]) => `<div><h2>${KURZ[s.id]}</h2>${orderKarte(s, o)}</div>`).join("") + (offen.length < st.liste.length ? gruppe(offen.length ? "Weitere" : "Strategien", stratZeilen(offen.map(([s]) => s.id))) : "") +
+    gruppe("Letzte Trades", st.letzte.map((t) => zeile({ t: KURZ[st.liste.find((s) => s.name === t.name)?.id] || esc(t.name), u: `${t.date.slice(8)}.${t.date.slice(5, 7)}., ${t.richtung > 0 ? "Long" : "Short"}, ${ENDE[t.grund] || ""}`, r: `<span class="${kl(t.pips)}">${vz(t.pips)}</span>` })).join("") || `<p class="leer">Noch kein abgeschlossener Trade.</p>`);
+}
+function termine() {
+  const pr = S.d.profi, b = pr.banken, ab = b.find((x) => x.id === "boe").zins - b.find((x) => x.id === "boj").zins;
+  $("a-termine").innerHTML = gruppe("Diese Woche", pr.termine.map(terminZeile).join("") || `<p class="leer">Keine roten Termine eingetragen. Neue kommen am Sonntag.</p>`) +
+    gruppe("Leitzinsen", b.map((x) => { const n = x.naechster && new Date(x.naechster); return zeile({ t: esc(x.name), u: x.bestaetigt ? (n ? `Entscheid ${tagName(n)}` : "") : "Neuer Zins noch nicht bestätigt", uk: x.bestaetigt ? "" : "bad", r: `${esc(x.zins_text)} %`, blatt: `b:${x.id}` }); }).join("") + zeile({ t: "Vorsprung zum Yen", r: `${zahl(ab, 2)} Punkte`, blatt: "abstand" }));
+}
+const TREIBER = { intervention: "USD/JPY", spread2: "Zinsabstand", us10: "US-Zinsen", vix: "Angstindex VIX", nikkei: "Aktien Japan", cftc: "Spekulanten im Yen" };
+const RICHTUNG = { "GBP+": ["ok", "eher steigend"], "GBP-": ["bad", "eher fallend"], "JPY+": ["bad", "eher fallend"], "JPY-": ["ok", "eher steigend"] };
+const treiber = (id) => { const i = (S.d.treiber?.items || []).find((x) => x.id === id); if (!i) return null;
+  return { i, wert: minus(i.wert_text === "n/v" ? "–" : i.wert_text.replace("USD/JPY ", "").replace("% des OI", "% netto").replace(" Pp", " Punkte")), w: i.signal == null ? ["dim", "keine Daten"] : i.wirkung === "stützt" ? ["ok", "stützt"] : i.wirkung === "drückt" ? ["bad", "drückt"] : ["dim", "neutral"] }; };
+function markt() {
+  const m = S.d.profi.marken, z = (t, v) => (v ? zeile({ t, r: `${zahl(v[1])} bis ${zahl(v[0])}` }) : ""), a = (S.d.aussagen || []).slice(0, 4);
+  $("a-markt").innerHTML = `<div class="karte"><div class="chart" id="chart"></div><div class="weg" id="weg"></div></div>` +
+    gruppe("Was GBP/JPY bewegt", Object.entries(TREIBER).map(([id, n]) => { const t = treiber(id); return t ? zeile({ t: n, r: t.wert, ru: t.w[1], ruk: t.w[0], blatt: `d:${id}` }) : ""; }).join("") || `<p class="leer">Noch keine Daten.</p>`) +
+    gruppe("Tief und Hoch", z("Gestern", m.vortag) + z("Diese Woche", m.woche) + z("Letzte Woche", m.vorwoche) || `<p class="leer">Noch keine Daten.</p>`) +
+    gruppe("Wer hat was gesagt", a.map((n, i) => zeile({ t: esc(n.speaker), u: esc(n.statement || n.title), blatt: `n:${i}` })).join("") || `<p class="leer">Keine wichtige Aussage in den letzten 48 Stunden.</p>`);
+  chart();
 }
 
-/* offene Order oder laufender Trade fürs Chart */
-function aktiv() {
-  for (const s of S.d.profi.strategien.liste) { const h = s.heute; if (s.id !== "montag" && h?.phase === "signal" && ["wartet", "läuft"].includes(h.state)) return { ...h.daten, ziel: s.id === "lr_london_b" }; }
+/* ---------- Chart: Linie des Tages, mit dem Finger ablesbar ---------- */
+function chart() {
+  const el = $("chart"); if (!el || !el.clientWidth) return;
+  const m = S.d.profi.marken, [x0, x1] = S.d.fx_window, roh = (S.live?.pairs?.gbpjpy?.ohlc || []).filter((b) => b[0] >= x0 && b[0] < x1);
+  if (roh.length < 2) { el.innerHTML = `<p class="leer">Noch keine Kurse für diesen Handelstag.</p>`; $("weg").innerHTML = ""; return; }
+  const W = el.clientWidth, H = 210, hoch = Math.max(...roh.map((b) => b[2])), tief = Math.min(...roh.map((b) => b[3])), vor = m.vortag_schluss;
+  let lo = tief, hi = hoch; const sp0 = hi - lo || .3; if (vor && vor > lo - sp0 && vor < hi + sp0) { lo = Math.min(lo, vor); hi = Math.max(hi, vor); }
+  const o = S.d.profi.strategien.liste.map((s) => lage(s).order).find(Boolean), lin = o ? [["Einstieg", o.entry, "var(--warn)"], ["Stop", o.sl, "var(--bad)"]] : [];
+  for (const [, v] of lin) { lo = Math.min(lo, v); hi = Math.max(hi, v); }
+  const pad = (hi - lo) * .08; lo -= pad; hi += pad;
+  const X = (t) => ((t - x0) / (x1 - x0)) * W, Y = (v) => 24 + (1 - (v - lo) / (hi - lo)) * (H - 50), P = roh.map((b) => [X(b[0] + 300 > x1 ? x1 : b[0] + 300), Y(b[4]), b]);
+  const pfad = P.map((p, i) => `${i ? "L" : "M"}${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(""), f = vor && roh.at(-1)[4] < vor ? "var(--bad)" : "var(--ok)", l = P.at(-1);
+  let s = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="GBP/JPY heute, Tief ${zahl(tief)}, Hoch ${zahl(hoch)}"><path d="${pfad}L${l[0]},${H - 24}L${P[0][0]},${H - 24}Z" fill="${f}" opacity=".1"/>`;
+  if (vor && vor > lo && vor < hi) s += `<line x1="0" x2="${W}" y1="${Y(vor)}" y2="${Y(vor)}" stroke="var(--dim)" stroke-dasharray="2 5" opacity=".6"/>`;
+  for (const [n, v, c] of lin) s += `<line x1="0" x2="${W}" y1="${Y(v)}" y2="${Y(v)}" stroke="${c}" stroke-width="1.5"/><text x="16" y="${Y(v) + (n === "Stop" ? 15 : -5)}" style="fill:${c}">${n}</text>`;
+  s += `<path d="${pfad}" fill="none" stroke="${f}" stroke-width="2.2" stroke-linejoin="round"/><circle cx="${l[0]}" cy="${l[1]}" r="4.5" fill="${f}"/>`;
+  for (const t of ["03:00", "09:00", "15:00", "21:00"]) s += `<text x="${X(fxZeit(t))}" y="${H - 6}" text-anchor="middle">${t}</text>`;
+  s += `<g id="faden" visibility="hidden"><line y1="20" y2="${H - 24}" stroke="var(--ink)"/><circle r="5" fill="var(--ink)"/></g><text id="faden-t" x="16" y="13"></text></svg>`;
+  el.innerHTML = s;
+  const g = el.querySelector("#faden"), tx = el.querySelector("#faden-t"), std = "Gestrichelt: Schluss gestern"; tx.textContent = vor && vor > lo && vor < hi ? std : "";
+  const zeig = (e) => { const x = ((e.clientX - el.getBoundingClientRect().left) / el.clientWidth) * W; let p = P[0]; for (const q of P) if (Math.abs(q[0] - x) < Math.abs(p[0] - x)) p = q;
+    g.setAttribute("visibility", "visible"); g.firstChild.setAttribute("x1", p[0]); g.firstChild.setAttribute("x2", p[0]); g.lastChild.setAttribute("cx", p[0]); g.lastChild.setAttribute("cy", p[1]);
+    tx.textContent = `${uhr(new Date((p[2][0] + 300) * 1000))} Uhr: ${zahl(p[2][4])}`; S.zieht = true; };
+  const weg = () => { g.setAttribute("visibility", "hidden"); tx.textContent = vor && vor > lo && vor < hi ? std : ""; S.zieht = false; };
+  el.onpointerdown = el.onpointermove = (e) => { if (e.pointerType === "mouse" || e.type === "pointerdown" || e.buttons) zeig(e); }; el.onpointerup = el.onpointerleave = el.onpointercancel = weg;
+  const w = (hoch - tief) / PIP; $("weg").innerHTML = `<p><b>Tagesspanne</b><span class="dim">${zahl(w, 0)} Pips${m.atr_pips ? `, üblich ${m.atr_pips}` : ""}</span></p>${m.atr_pips ? `<div><i style="width:${Math.min(100, (100 * w) / m.atr_pips)}%"></i></div>` : ""}`;
+}
+
+/* ---------- Blätter mit den Details ---------- */
+const absatz = (...x) => `<div class="karte">${x.filter(Boolean).map((t) => `<p>${t}</p>`).join("")}</div>`;
+function inhalt(key) {
+  const pr = S.d.profi, [art, id] = key.split(":");
+  if (art === "ampel") return [pr.ampel.titel, absatz(...pr.ampel.gruende.map(esc)) + `<p class="fuss">Die Ampel ist eine Vorsichtsregel, kein Kaufsignal. Rot gilt ab 3 Stunden vor einem Zinsentscheid und ab 1 Stunde vor anderen roten Terminen.</p>`];
+  if (art === "s") { const s = pr.strategien.liste.find((x) => x.id === id), l = lage(s);
+    return [esc(s.name), (l.order ? orderKarte(s, l.order) : absatz(`<span class="${l.k || ""}">${l.text}.</span>${l.grund ? ` ${esc(l.grund)}.` : ""}`)) + absatz(esc(s.ausstieg) + ".") +
+      `<div class="karte">${zeile({ t: "Test 2019 bis Mai 2024", r: `<span class="${kl(s.frueher)}">${vz(s.frueher)}</span>` })}${zeile({ t: "Test Juni 2024 bis Nov. 2026", r: `<span class="${kl(s.zuletzt)}">${vz(s.zuletzt)}</span>` })}${zeile({ t: "Live seit 21.12.2026", r: s.live.n ? `<span class="${kl(s.live.summe)}">${vz(s.live.summe)}</span>` : "–", ru: s.live.n ? `${s.live.n} ${s.live.n === 1 ? "Trade" : "Trades"}` : "" })}${zeile({ t: "Trades im Plus", r: `${s.treffer} von 100` })}</div>
+      <p class="fuss">Summe in Pips nach 3 Pips Kosten pro Trade.${s.schlupf ? ` Mit 1 Pip schlechterer Ausführung bleiben ${vz(s.schlupf[0])} und ${vz(s.schlupf[1])}.` : ""} Keine Anlageberatung.</p>`]; }
+  if (art === "b") { const x = pr.banken.find((b) => b.id === id), l = x.letzter, n = x.naechster && new Date(x.naechster), m = x.markt, zu = l.text.replace(/^(gehalten|erhöht|gesenkt)\s*/, "");
+    return [esc(x.name), `<div class="karte">${zeile({ t: "Leitzins", r: `${esc(x.zins_text)} %` })}${n ? zeile({ t: "Nächster Entscheid", u: `${x.ungefaehr ? "ca. " : ""}${uhr(n)} Uhr`, r: tagName(n), ru: inTagen(n) }) : ""}${m ? zeile({ t: "Zins für 2 Jahre", u: `Markt erwartet eher ${m.richtung > 0 ? "höhere" : m.richtung < 0 ? "niedrigere" : "gleiche"} Zinsen`, r: `${zahl(m.zins2j, 2)} %` }) : ""}</div>` +
+      absatz(x.bestaetigt ? `Zuletzt am ${datum(l.datum)} ${l.schritt > 0 ? `um ${zahl(l.schritt, 2)} erhöht` : l.schritt < 0 ? `um ${zahl(-l.schritt, 2)} gesenkt` : "gehalten"}${zu ? `, ${esc(zu)}` : ""}.` : `<span class="bad">Der Entscheid vom ${datum(x.offen)} ist hier noch nicht bestätigt. Gezeigt wird der alte Zins.</span>`, `Höher als erwartet: ${esc(x.hoch)}.`, `Niedriger als erwartet: ${esc(x.tief)}.`, BEWEGUNG(x.faktor))]; }
+  if (art === "t") { const e = pr.termine[+id]; if (!e) return null; if (e.zins && BANKID[e.typ] && !e.prognose) return inhalt(`b:${BANKID[e.typ]}`); const d = new Date(e.ts);
+    return [esc(e.titel), `<div class="karte">${zeile({ t: "Zeit", r: `${tagName(d)}, ${uhr(d)}`, ru: dauer(d) })}${e.prognose ? zeile({ t: "Prognose", r: minus(e.prognose) }) : ""}${e.vorher ? zeile({ t: "Vorher", r: minus(e.vorher) }) : ""}${zeile({ t: "Währung", r: esc(e.waehrung) })}</div>` + (e.wirkung || e.faktor ? absatz(e.wirkung && esc(e.wirkung), BEWEGUNG(e.faktor)) : "")]; }
+  if (art === "d") { const t = treiber(id); if (!t) return null; return [TREIBER[id], `<div class="karte">${zeile({ t: "Jetzt", r: t.wert, ru: t.w[1] + (t.i.signal == null ? "" : t.w[0] === "dim" ? "" : " GBP/JPY"), ruk: t.w[0] })}</div>` + absatz(minus(t.i.text), id !== "intervention" && t.i.aenderung_text ? minus(t.i.aenderung_text) : "") + absatz(minus(t.i.warum))]; }
+  if (art === "n") { const n = (S.d.aussagen || [])[+id]; if (!n) return null; const d = new Date(n.ts), r = RICHTUNG[n.effect], u = /^https?:\/\//.test(n.url || "") ? n.url : null;
+    return [esc(n.speaker), absatz(esc(n.statement || n.title), `${tagName(d)}, ${uhr(d)}${r ? `. Für GBP/JPY <span class="${r[0]}">${r[1]}</span>` : ""}.`, u && `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">Meldung lesen</a>`)]; }
+  if (art === "abstand") return ["Vorsprung Pfund zu Yen", absatz("Das Pfund bringt mehr Zins als der Yen. Dieser Vorsprung hat GBP/JPY jahrelang gestützt.", "Schrumpft er, fällt GBP/JPY meist. Das passiert, wenn Japan die Zinsen erhöht oder Großbritannien sie senkt.")];
   return null;
 }
-const ENDE = { tp: "Ziel erreicht", sl: "Stop erreicht", zeit: "um 21:00 geschlossen" };
-function lrLage(s) {
-  const [a, b, c] = S.d.profi.strategien.lr_zeiten, h = s.heute, d = h?.daten, jetzt = uhr(new Date()), we = [0, 6].includes(new Date(S.d.fx_day + "T12:00Z").getUTCDay());
-  const box = (k, t) => `<div class="lage ${k}">${t}</div>`;
-  if (we) return box("", "Am Wochenende kein Handel.");
-  if (h?.phase === "signal") {
-    const L = d.richtung > 0, r = L ? "Long" : "Short", k = L ? "long" : "short", t = h.trade;
-    if (h.state === "verfallen") return box("", "Heute kein Trade. Die Order wurde nicht ausgelöst oder ist ungültig geworden.");
-    if (ENDE[h.state]) return box("", `<b>${r} beendet:</b> ${ENDE[h.state]}, <b class="${kl(t?.pips)}">${vz(t?.pips, 0, " Pips")}</b>`);
-    const order = `<div class="order"><div><span>Einstieg</span><strong>${zahl(d.entry)}</strong></div><div><span>Stop</span><strong>${zahl(d.sl)}</strong></div><div><span>Ziel</span><strong>${s.id === "lr_london_b" ? zahl(d.tp) : "21:00"}</strong></div></div>`;
-    if (h.state === "läuft") { const p = preis(), pl = p && t?.entry ? ((p - t.entry) * d.richtung) / PIP : null; return box(k, `<b>${r} läuft seit ${esc(t?.t_entry)}</b>, <b class="${kl(pl)}">${vz(pl, 0, " Pips")}</b>${order}`); }
-    return box("wartet", `<b>${L ? "Kauf" : "Verkauf"}-Stop bereit</b>, gültig bis ${esc(d.gueltig_bis)}. Löschen, wenn der Kurs vorher ${zahl(d.storno)} erreicht.${order}`);
-  }
-  if (h?.phase === "kein") return box("", `Heute kein Trade: ${esc(d?.grund || "kein passendes Signal")}.`);
-  if (h?.phase === "ausbruch") return box("wartet", `Ausbruch nach ${d.richtung > 0 ? "oben" : "unten"} um ${esc(d.ausbruch_zeit)}. Jetzt auf den Rücklauf bis <b>${zahl(d.richtung > 0 ? d.spanne[0] : d.spanne[1])}</b> warten.`);
-  if (d?.spanne) return box("", `Range ${zahl(d.spanne[1])} bis ${zahl(d.spanne[0])}. Wartet auf einen 5-Minuten-Schluss außerhalb, bis ${c}.`);
-  if (jetzt < a || jetzt >= "23:00") return box("", `Startet um ${a}. Dann bildet sich bis ${b} die Range.`);
-  return box("", jetzt >= c ? "Heute kein Signal erkannt." : "Range bildet sich.");
-}
-function montagLage(s) {
-  const h = s.heute;
-  if (h?.state === "offen") { const p = preis() ?? h.kurs; const pl = (p - h.entry) / PIP - 3; return `<div class="lage long"><b>Läuft auf Papier</b> ab ${zahl(h.entry)}, <b class="${kl(pl)}">${vz(pl, 0, " Pips")}</b> nach Kosten</div>`; }
-  if (h) return `<div class="lage">Heute beendet: <b class="${kl(h.pips)}">${vz(h.pips, 0, " Pips")}</b></div>`;
-  return `<div class="lage">Nächster Start: Montag 09:00.</div>`;
-}
-function strategien() {
-  const st = S.d.profi.strategien, w = (l, v, z = "") => `<div><span>${l}</span><strong class="${kl(v)}">${vz(v)}</strong>${z ? `<span>${z}</span>` : ""}</div>`;
-  $("strategien").innerHTML = st.liste.map((s) => `<article class="strat"><h3>${esc(s.name)}</h3><p class="klein">${esc(s.ausstieg)}</p>${s.id === "montag" ? montagLage(s) : lrLage(s)}
-    <div class="bilanz">${w("Test 2019 bis Mai 24", s.frueher, "Pips")}${w("Test Juni 24 bis Nov. 26", s.zuletzt, "Pips")}${s.live.n ? w("Live seit 21.12.26", s.live.summe, `Pips, ${s.live.n} ${s.live.n === 1 ? "Trade" : "Trades"}`) : `<div><span>Live seit 21.12.26</span><strong class="still">–</strong><span>noch kein Trade</span></div>`}</div>
-    <p class="klein fein">${s.treffer} von 100 Trades im Plus.${s.schlupf ? ` Mit 1 Pip schlechterer Ausführung bleiben ${vz(s.schlupf[0])} und ${vz(s.schlupf[1])} Pips.` : ""}</p></article>`).join("") +
-    (st.letzte.length ? `<h3>Letzte Trades</h3><div class="letzte">${st.letzte.map((t) => `<div class="zeile"><span class="klein">${t.date.slice(8)}.${t.date.slice(5, 7)}.</span><span>${esc(t.name)}<span class="klein"> ${t.richtung > 0 ? "long" : "short"}, ${ENDE[t.grund] || ""}</span></span><b class="${kl(t.pips)}">${vz(t.pips)}</b></div>`).join("")}</div>` : "");
-}
+const B = $("blatt"), G = $("grund"); let vorher = null;
+function auf(key) { const x = inhalt(key); if (!x) return; S.blatt = key; vorher = document.activeElement; $("b-titel").innerHTML = x[0]; $("innen").innerHTML = x[1]; $("innen").scrollTop = 0; B.style.transform = G.style.opacity = ""; document.body.classList.add("offen", "zu"); $("fertig").focus({ preventScroll: true }); }
+function zu() { S.blatt = null; B.style.transition = B.style.transform = G.style.opacity = G.style.transition = ""; document.body.classList.remove("offen", "zu"); if (vorher?.isConnected) vorher.focus({ preventScroll: true }); }
+/* Blatt klebt 1:1 am Finger, lässt sich mitten in der Bewegung greifen */
+{ let y0 = 0, s0 = 0, y = 0, v = 0, t = 0, an = false; const gr = $("griff");
+  gr.addEventListener("pointerdown", (e) => { if (e.target.closest("button")) return; an = true; s0 = new DOMMatrix(getComputedStyle(B).transform).m42; y0 = e.clientY; y = s0; v = 0; t = e.timeStamp; B.style.transition = G.style.transition = "none"; B.style.transform = `translateY(${s0}px)`; gr.setPointerCapture(e.pointerId); });
+  gr.addEventListener("pointermove", (e) => { if (!an) return; const h = B.offsetHeight, roh = s0 + e.clientY - y0, n = roh < 0 ? -(1 - 1 / ((-roh * .55) / h + 1)) * h : roh; v = (n - y) / Math.max(1, e.timeStamp - t) * 1000; y = n; t = e.timeStamp; B.style.transform = `translateY(${n}px)`; G.style.opacity = Math.max(0, 1 - Math.max(0, n) / h); });
+  const los = () => { if (!an) return; an = false; B.style.transition = G.style.transition = ""; if (y > B.offsetHeight * .35 || v > 700) zu(); else { B.style.transform = ""; G.style.opacity = ""; } };
+  gr.addEventListener("pointerup", los); gr.addEventListener("pointercancel", los); }
+G.addEventListener("click", zu); $("fertig").addEventListener("click", zu);
+document.addEventListener("keydown", (e) => { if (!S.blatt) return; if (e.key === "Escape") zu(); if (e.key === "Tab") { const f = [...B.querySelectorAll("button, a")]; const i = f.indexOf(document.activeElement); e.preventDefault(); f[(i + (e.shiftKey ? -1 : 1) + f.length) % f.length].focus(); } });
 
-const RICHTUNG = { "GBP+": ["auf", "eher steigend"], "GBP-": ["ab", "eher fallend"], "JPY+": ["ab", "eher fallend"], "JPY-": ["auf", "eher steigend"] };
-function news() {
-  const a = (S.d.aussagen || []).slice(0, 5);
-  $("news").innerHTML = a.length ? a.map((n) => { const r = RICHTUNG[n.effect], d = new Date(n.ts), u = /^https?:\/\//.test(n.url || "") ? n.url : null, t = esc(n.statement || n.title);
-    return `<li><b>${esc(n.speaker)}:</b> ${u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${t}</a>` : t}<div class="klein">${tagName(d)}, ${uhr(d)}${r ? `, für GBP/JPY <span class="${r[0]}">${r[1]}</span>` : ""}</div></li>`; }).join("")
-    : `<li class="leer">In den letzten 48 Stunden keine wichtige Aussage von Notenbank oder Regierung.</li>`;
-}
-
-function sicher(f, id) { try { f(); } catch (e) { console.error(e); if ($(id)) $(id).innerHTML = `<p class="leer">Dieser Teil kann gerade nicht angezeigt werden.</p>`; } }
+/* ---------- Bedienung ---------- */
+let unten = null, ux = 0, uy = 0; const hoch = () => { unten?.classList.remove("is-down"); unten = null; };
+document.addEventListener("pointerdown", (e) => { hoch(); unten = e.target.closest("button"); unten?.classList.add("is-down"); ux = e.clientX; uy = e.clientY; }, true);
+document.addEventListener("pointermove", (e) => { if (unten && Math.hypot(e.clientX - ux, e.clientY - uy) > 10) hoch(); }, true);
+for (const n of ["pointerup", "pointercancel"]) document.addEventListener(n, hoch, true);
+document.addEventListener("click", (e) => { const b = e.target.closest("[data-blatt]"), t = e.target.closest("[data-tab]"); if (b) auf(b.dataset.blatt); if (t) tab(t.dataset.tab, true); });
+const TABS = { heute, trades, termine, markt };
+function tab(n, klick) { if (!TABS[n]) n = "heute"; S.tab = n; for (const k in TABS) $(`a-${k}`).classList.toggle("an", k === n);
+  document.querySelectorAll("[data-tab]").forEach((b) => (b.dataset.tab === n ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current")));
+  if (klick) { history.replaceState(null, "", `#${n}`); scrollTo(0, 0); } alles(); }
 function alles() {
-  kopf(); if (!S.d) return;
-  if (!S.d.profi) { $("ampel").className = "ampel zu"; $("ampel").innerHTML = "<h1>Daten fehlen</h1><p>Der Server erneuert die Seite jede Minute. Bleibt das so, bitte Bescheid geben.</p>"; return; }
-  [[ampel, "ampel"], [termine, "termine"], [zinsen, "zinsen"], [treiber, "treiber"], [kurs, "chart"], [strategien, "strategien"], [news, "news"]].forEach(([f, i]) => sicher(f, i));
-  $("fuss").textContent = `Stand ${uhr(new Date(S.d.generated))}. Testwerte sind Pips nach 3 Pips Kosten pro Trade. Die Ampel ist eine Vorsichtsregel und kein Kaufsignal. Keine Anlageberatung.`;
+  kopf(); if (!S.d) return; const el = $(`a-${S.tab}`);
+  if (!S.d.profi) { el.innerHTML = `<div class="karte"><p class="leer">Daten fehlen. Der Server erneuert die Seite jede Minute.</p></div>`; return; }
+  if (S.zieht || unten) return;   /* nicht unter dem Finger neu zeichnen */
+  try { TABS[S.tab](); } catch (e) { console.error(e); el.innerHTML = `<div class="karte"><p class="leer">Dieser Bereich kann gerade nicht angezeigt werden.</p></div>`; }
+  if (S.blatt) { const x = inhalt(S.blatt); if (x && !B.querySelector("a:focus")) $("innen").innerHTML = x[1]; }
 }
-async function dash() { try { S.d = await lade("dashboard.json"); } catch (e) { if (!S.d) $("stand").textContent = "Daten nicht erreichbar, neuer Versuch läuft"; } alles(); }
-async function live() { try { S.live = await lade("live.json"); S.fehler = 0; } catch (e) { S.fehler++; if (S.fehler > 3) S.live = null; } kopf(); if (S.d?.profi) { sicher(treiber, "treiber"); sicher(kurs, "chart"); sicher(strategien, "strategien"); } }
-(async () => { await live(); await dash(); setInterval(live, 15000); setInterval(dash, 60000);
-  document.addEventListener("visibilitychange", () => { if (!document.hidden) { live(); dash(); } });
-  let b = innerWidth; addEventListener("resize", () => { if (innerWidth !== b) { b = innerWidth; alles(); } }); })();
+async function dash() { try { S.d = await lade("dashboard.json"); } catch (e) { if (!S.d) $("stand").textContent = "nicht erreichbar"; } alles(); }
+async function live() { try { S.live = await lade("live.json"); S.fehler = 0; } catch (e) { S.fehler++; if (S.fehler > 3) S.live = null; } alles(); }
+tab(location.hash.slice(1)); Promise.all([live(), dash()]);
+setInterval(live, 15000); setInterval(dash, 60000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { live(); dash(); } });
+{ let b = innerWidth; addEventListener("resize", () => { if (innerWidth !== b) { b = innerWidth; alles(); } }); }
