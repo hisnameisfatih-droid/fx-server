@@ -88,6 +88,12 @@ def main() -> int:
             markt_aktualisieren(con)
         except Exception as e:  # noqa: BLE001
             log.warning("Markt: %s", e)
+    if faellig(con, "leitzins", 3 * 3600 - 60):
+        try:
+            from . import profi
+            profi.leitzinsen_aktualisieren(con)
+        except Exception as e:  # noqa: BLE001
+            log.warning("Leitzinsen: %s", e)
     if faellig(con, "cftc", 6 * 3600 - 60):
         try:
             cftc_aktualisieren(con)

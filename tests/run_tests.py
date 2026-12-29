@@ -223,7 +223,8 @@ def fake_llm(model, system, nutzer, werkzeug, max_tokens=2000):
 
 
 GESENDET = []
-for modul in (cal_src, markt_src, news_src, px_src, y_src):
+from fxserver import profi  # noqa: E402
+for modul in (cal_src, markt_src, news_src, px_src, y_src, profi):
     modul.http_get = fake_get
 llm._aufruf = fake_llm
 report.whatsapp = lambda text, log=None: GESENDET.append(text) or True
@@ -955,6 +956,52 @@ pruefe(sum(x.startswith("⚠️") for x in _k) == 1 and sum(x.startswith("🟢")
        and any("✅ Ziel erreicht (London-Retest)" in x for x in _k) and any("✅ Ziel erreicht (London-Retest B · TP 90)" in x for x in _k)
        and any(x.startswith("⏹ Schluss – jetzt in Plus500 schließen (London-Retest C") for x in _k),
        f"London-Retest in 3 Teilen: 1 Signal, 1 Entry, Ergebnis je Teil ({_k})")
+
+print("Dashboard: Ampel, Leitzinsen, Strategien")
+from fxserver.common import SCHEMA as _DBS, TZ_BERLIN as _TZB  # noqa: E402
+_pc = sqlite3.connect(":memory:"); _pc.row_factory = sqlite3.Row
+_pc.executescript(_DBS)
+def _b(*a):  # noqa: E302
+    return datetime(*a, tzinfo=_TZB)
+def _amp(j, tr=None):  # noqa: E302
+    return profi.ampel(_pc, j, profi.termine_woche(_pc, j), tr)
+pruefe(_amp(_b(2027, 2, 4, 9, 30))["farbe"] == "gelb", "Ampel: BoE-Tag früh = gelb")
+_a = _amp(_b(2027, 2, 4, 10, 30))
+pruefe(_a["farbe"] == "rot" and "BoE-Zinsentscheid heute um 13:00" in _a["gruende"][0], f"Ampel: 3 Std vor BoE rot ({_a})")
+pruefe(_amp(_b(2027, 2, 4, 13, 30))["farbe"] == "rot", "Ampel: kurz nach BoE rot")
+_a = _amp(_b(2027, 1, 21, 20, 0))
+pruefe(_a["farbe"] == "gelb" and "BoJ-Zinsentscheid morgen gegen 04:00" in _a["gruende"][0], f"Ampel: Abend vor BoJ gelb ({_a})")
+_a = _amp(_b(2027, 1, 27, 18, 0))
+pruefe(_a["farbe"] == "rot" and "Fed-Zinsentscheid heute um 20:00" in _a["gruende"][0], f"Ampel: Fed 20:00 ({_a})")
+pruefe(_amp(_b(2027, 1, 13, 10, 0))["farbe"] == "gruen", "Ampel: ruhiger Mittwoch grün")
+pruefe(_amp(_b(2027, 1, 16, 10, 0))["farbe"] == "zu", "Ampel: Samstag zu")
+pruefe("Feiertag in London" in " ".join(_amp(_b(2026, 12, 28, 10, 0))["gruende"]), "Ampel: Londoner Feiertag")
+pruefe(_amp(_b(2027, 1, 13, 10, 0), {"intervention": {"grad": "hoch", "alarm": False}})["farbe"] == "gelb", "Ampel: Interventionsgefahr gelb")
+for _i, _n in enumerate(("Official Bank Rate", "Monetary Policy Summary")):
+    _pc.execute("INSERT INTO calendar(id, ts, currency, impact, title, forecast, previous) VALUES(?,?,?,?,?,?,?)",
+                (f"x{_i}", _b(2027, 2, 4, 13, 0).isoformat(), "GBP", "high", _n, "4.25%", "4.00%"))
+_pc.execute("INSERT INTO calendar(id, ts, currency, impact, title) VALUES('n', ?, 'USD', 'high', 'Non-Farm Employment Change')",
+            (_b(2027, 2, 5, 14, 30).isoformat(),))
+_tw = profi.termine_woche(_pc, _b(2027, 2, 3, 9, 0))
+pruefe([e["typ"] for e in _tw] == ["BoE-Zinsentscheid", "US-Arbeitsmarkt (NFP)"] and _tw[0]["prognose"] == "4.25%", f"Termine: Entscheid nur einmal ({_tw})")
+pruefe(_amp(_b(2027, 2, 5, 14, 0))["farbe"] == "rot" and _amp(_b(2027, 2, 5, 11, 0))["farbe"] == "gelb", "Ampel: roter Termin 1 Std vorher")
+_z = profi.leitzins(_pc, "boe", _b(2026, 12, 29, 12, 0))
+pruefe(_z["zins"] == 4.0 and _z["bestaetigt"], "Leitzins: Startwert BoE")
+_z = profi.leitzins(_pc, "boe", _b(2027, 2, 4, 14, 0))
+pruefe(not _z["bestaetigt"] and _z["offen"] == "2027-02-04", "Leitzins: nach Entscheid unbestätigt")
+_f = profi.leitzinsen_aktualisieren(_pc, {"boe": (lambda: {"2027-02-03": 4.0, "2027-02-04": 4.25, "2027-02-05": 4.25},),
+                                          "boj": (lambda: 1 / 0, lambda: {}), "fed": (lambda: {"2027-01-28": 4.25},)})
+_z = profi.leitzins(_pc, "boe", _b(2027, 2, 5, 20, 0))
+pruefe(_f == ["boj"] and _z["zins"] == 4.25 and _z["letzter"]["schritt"] == 0.25 and _z["letzter"]["datum"] == "2027-02-04" and _z["bestaetigt"],
+       f"Leitzins: Erhöhung erkannt ({_z})")
+_z = profi.leitzins(_pc, "fed", _b(2027, 1, 28, 20, 0))
+pruefe(_z["letzter"] == {"datum": "2027-01-27", "schritt": 0.0, "text": "gehalten"} and _z["bestaetigt"], f"Leitzins: gehalten erkannt ({_z})")
+pruefe(profi.parse_bis("FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nD,JP,2027-01-25,1.75\nD,JP,2027-01-26,NaN\n") == {"2027-01-25": 1.75}, "BIS-CSV")
+for _bk in profi.BANKEN.values():
+    pruefe(all(date.fromisoformat(t).weekday() < 5 for t in _bk["termine"]) and list(_bk["termine"]) == sorted(_bk["termine"]), f"Termine {_bk['name']} an Werktagen")
+_p = json.loads((OUT / "public" / "dashboard.json").read_text())["profi"]
+pruefe(_p and [x["id"] for x in _p["strategien"]["liste"]] == ["lr_london_c", "lr_london_b", "montag"] and len(_p["banken"]) == 3
+       and _p["marken"]["vortag"], "dashboard.json: Block für das neue Dashboard")
 
 print("ALLE TESTS OK" if not FEHLER else f"{len(FEHLER)} FEHLER: {FEHLER}")
 sys.exit(1 if FEHLER else 0)

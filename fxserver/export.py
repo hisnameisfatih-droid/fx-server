@@ -17,6 +17,15 @@ from .sources.yields import SERIEN
 log = get_logger("export")
 
 
+def _profi(con, jetzt, treiber):
+    try:
+        from . import profi
+        return profi.export_daten(con, jetzt, treiber)
+    except Exception as e:  # noqa: BLE001
+        log.warning("Dashboard-Daten: %s", e)
+        return None
+
+
 def _montag(con):
     try:
         from . import montag
@@ -194,6 +203,7 @@ def alles(con, treiber_daten: dict | None = None) -> None:
         "treiber": treiber_daten,
         "amd": amd_mod.export_daten(con, jetzt),
         "montag": _montag(con),
+        "profi": _profi(con, jetzt, treiber_daten),
         "treiber_verlauf": treiber_hist,
         "treiber_studie": treiber_mod.studie() or None,
         "setup": setup_heute,
