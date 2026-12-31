@@ -1000,7 +1000,7 @@ pruefe(profi.parse_bis("FREQ,REF_AREA,TIME_PERIOD,OBS_VALUE\nD,JP,2027-01-25,1.7
 for _bk in profi.BANKEN.values():
     pruefe(all(date.fromisoformat(t).weekday() < 5 for t in _bk["termine"]) and list(_bk["termine"]) == sorted(_bk["termine"]), f"Termine {_bk['name']} an Werktagen")
 _p = json.loads((OUT / "public" / "dashboard.json").read_text())["profi"]
-pruefe(_p and [x["id"] for x in _p["strategien"]["liste"]] == ["lr_london_c", "lr_london_b", "montag"] and len(_p["banken"]) == 3
+pruefe(_p and [x["id"] for x in _p["strategien"]["liste"]] == ["lr_london_c", "lr_london_b", "amd_london", "montag"] and len(_p["banken"]) == 3
        and _p["marken"]["vortag"], "dashboard.json: Block für das neue Dashboard")
 
 print("ALLE TESTS OK" if not FEHLER else f"{len(FEHLER)} FEHLER: {FEHLER}")

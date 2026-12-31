@@ -3,7 +3,7 @@
 1. Ampel: steht ein Zinsentscheid oder ein anderer großer Termin an? Feiertag? Interventionsgefahr?
 2. Leitzinsen (BoE, BoJ, Fed) mit letztem Schritt und nächstem Entscheid
 3. Marken: Vortag, Woche, üblicher Tagesweg
-4. Die drei Strategien, die in beiden Testzeiträumen im Plus waren
+4. Die Strategien: drei waren in beiden Testzeiträumen im Plus, Asien → London nicht (Feld `verliert`)
 
 Die Ampel ist eine Vorsichtsregel, keine getestete Handelsregel.
 """
@@ -302,6 +302,10 @@ STRATEGIEN = (
      "frueher": 2190, "zuletzt": 3183, "treffer": 41, "schlupf": [998, 2656]},
     {"id": "lr_london_b", "name": "London-Retest mit Ziel 90", "ausstieg": "Stop 25 Pips, Ziel 90 Pips, spätestens 21:00",
      "frueher": 1640, "zuletzt": 2796, "treffer": 39, "schlupf": [410, 2257]},
+    # Auf Wunsch wieder dabei (31.12.2026), obwohl sie im Test in jedem Jahr 2019–2026 verlor – die Seite sagt das dazu.
+    {"id": "amd_london", "name": "Asien → London", "verliert": True,
+     "ausstieg": "Gegen den Fehlausbruch handeln: Stop 5 Pips hinter dem Extrem, Ziel ist die andere Seite der Asien-Spanne, spätestens 21:00",
+     "frueher": -3070, "zuletzt": -591, "treffer": 29, "schlupf": None},
     {"id": "montag", "name": "Montag long", "ausstieg": "Montag 09:00 kaufen, 21:00 verkaufen. Kein Stop getestet, nur beobachten",
      "frueher": 1728, "zuletzt": 3088, "treffer": 56, "schlupf": None},
 )
@@ -322,22 +326,22 @@ def strategien(con, jetzt: datetime) -> dict:
         if s["id"] == "montag":
             m = montag.export_daten(con)
             fertig = [r["pips"] for r in con.execute("SELECT pips FROM montag WHERE state='fertig'")]
-            z.update(live=_live(fertig), heute=m["offen"] or next((r for r in m["liste"] if r["date"] == heute), None))
-            letzte += [{"date": r["date"], "name": s["name"], "richtung": 1, "pips": r["pips"], "grund": "zeit"} for r in m["liste"][:6]]
+            z.update(live={**_live(fertig), "seit": con.execute("SELECT MIN(date) FROM montag").fetchone()[0]}, heute=m["offen"] or next((r for r in m["liste"] if r["date"] == heute), None))
+            letzte += [{"date": r["date"], "id": s["id"], "name": s["name"], "richtung": 1, "pips": r["pips"], "grund": "zeit"} for r in m["liste"][:6]]
         else:
             r = con.execute("SELECT * FROM amd WHERE date=? AND variante=?", (heute, s["id"])).fetchone()
             v = amd.verlauf(con, s["id"], n=1000)
-            z.update(live=_live([t["pips"] for t in v if t["pips"] is not None]),
+            z.update(live={**_live([t["pips"] for t in v if t["pips"] is not None]), "seit": v[-1]["date"] if v else None},
                      heute={"phase": r["phase"], "state": r["state"], "daten": json.loads(r["data_json"]),
                             "trade": json.loads(r["trade_json"]) if r["trade_json"] else None} if r else None)
-            letzte += [{"date": t["date"], "name": s["name"], "richtung": t["richtung"], "pips": t["pips"], "grund": t["grund"]}
+            letzte += [{"date": t["date"], "id": s["id"], "name": s["name"], "richtung": t["richtung"], "pips": t["pips"], "grund": t["grund"]}
                        for t in v[:8] if t["pips"] is not None]
         erg.append(z)
     from .strategien import LR_VARIANTEN, lr_zeiten
     p = next(p for p in LR_VARIANTEN if p["id"] == "lr_london_c")
     a, b, c = lr_zeiten(heute, p)
     letzte.sort(key=lambda t: t["date"], reverse=True)
-    return {"liste": erg, "letzte": letzte[:8], "lr_zeiten": [x.strftime("%H:%M") for x in (a, b, c)]}
+    return {"liste": erg, "letzte": letzte[:10], "lr_zeiten": [x.strftime("%H:%M") for x in (a, b, c)]}
 
 
 def export_daten(con, jetzt: datetime | None = None, treiber: dict | None = None) -> dict:
